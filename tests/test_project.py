@@ -70,6 +70,10 @@ if [ "$CASE" = missing ]; then : > .config; fi
                 self.assertIn("CONFIG_PACKAGE_luci-app-openclash=y", run.stderr)
             else:
                 self.assertEqual(run.returncode, 0, run.stderr)
+                init = (tree / "files/etc/uci-defaults/99-onecloud-init").read_text()
+                self.assertIn('network.lan.ipaddr=192.168.1.250"', init)
+                self.assertIn('network.lan.gateway=192.168.1.1"', init)
+                self.assertIn('network.lan.dns=192.168.1.1"', init)
 
     def test_bad_inputs(self):
         for ip in ("10.0.0.1", "10.0.0.255", "10.0.0.0", "10.0.1.2", "$(false)", "bad"):

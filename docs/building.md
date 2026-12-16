@@ -8,7 +8,7 @@
 bash scripts/dependencies.sh
 python3 -m unittest discover -s tests -v
 bash scripts/check-patches.sh
-PROFILE=openclash LAN_IP=192.168.31.250 LAN_GW=192.168.31.1 BUNDLE_CORE=true scripts/build.sh
+PROFILE=openclash LAN_IP=192.168.1.250 LAN_GW=192.168.1.1 BUNDLE_CORE=true scripts/build.sh
 ```
 
 Lite 版使用 `PROFILE=lite scripts/build.sh`，自动跳过 mihomo。IP 与网关必须是同一 /24 下不同的主机地址。每次构建使用新的工作目录，避免复用旧的 openwrt/ 或 out/。依赖安装需 sudo，编译和封包使用普通用户。

@@ -3,8 +3,8 @@
 set -euo pipefail
 . config/versions.env
 PROFILE=${PROFILE:-openclash}
-LAN_IP=${LAN_IP:-192.168.31.250}
-LAN_GW=${LAN_GW:-192.168.31.1}
+LAN_IP=${LAN_IP:-192.168.1.250}
+LAN_GW=${LAN_GW:-192.168.1.1}
 export BUNDLE_CORE=${BUNDLE_CORE:-true}
 if [[ $PROFILE == lite ]]; then BUNDLE_CORE=false; fi
 [[ $BUNDLE_CORE == true || $BUNDLE_CORE == false ]]

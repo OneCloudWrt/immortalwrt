@@ -12,12 +12,12 @@ on:
       lan_ip:
         description: "Default side-router LAN IP"
         required: true
-        default: "192.168.31.250"
+        default: "192.168.1.250"
         type: string
       lan_gw:
         description: "Default main router gateway / DNS IP"
         required: true
-        default: "192.168.31.1"
+        default: "192.168.1.1"
         type: string
       bundle_meta_core:
         description: "Pre-bundle pinned mihomo (clash_meta) armv7 core (OpenClash only)"
