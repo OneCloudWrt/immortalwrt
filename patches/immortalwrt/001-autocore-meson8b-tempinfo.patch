@@ -1,0 +1,9 @@
+--- a/package/emortal/autocore/Makefile
++++ b/package/emortal/autocore/Makefile
+@@ -41,5 +41,5 @@ define Package/autocore/install
+ 	$(INSTALL_DIR) $(1)/sbin
+ 	$(INSTALL_BIN) ./files/cpuinfo $(1)/sbin/
+-ifneq ($(filter ipq% mediatek% qualcommax%, $(TARGETID)),)
++ifneq ($(filter amlogic/meson8b ipq% mediatek% qualcommax%, $(TARGETID)),)
+ 	$(INSTALL_BIN) ./files/tempinfo $(1)/sbin/
+ endif

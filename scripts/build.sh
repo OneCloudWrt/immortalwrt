@@ -14,6 +14,7 @@ if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
 prepare() {
     git clone --depth 1 --branch "$IMMORTAL_TAG" https://github.com/immortalwrt/immortalwrt.git openwrt
     [[ $(git -C openwrt rev-parse HEAD) == "$IMMORTAL_COMMIT" ]]
+    git -C openwrt apply "$PWD/patches/immortalwrt/001-autocore-meson8b-tempinfo.patch"
     if [[ ${GITHUB_ACTIONS:-} == true ]]; then
         mkdir -p "$HOME/.cache/onecloud-dl"
         ln -s "$HOME/.cache/onecloud-dl" openwrt/dl
@@ -36,7 +37,7 @@ prepare() {
         make defconfig
         grep -Fx "LINUX_VERSION-6.12 = .${KERNEL_VERSION##*.}" target/linux/generic/kernel-6.12
         required=(TARGET_amlogic_meson8b_DEVICE_thunder-onecloud TARGET_ROOTFS_EXT4FS
-                  PACKAGE_bash PACKAGE_dosfstools PACKAGE_resize2fs PACKAGE_parted PACKAGE_e2fsprogs)
+                  PACKAGE_autocore PACKAGE_bash PACKAGE_dosfstools PACKAGE_resize2fs PACKAGE_parted PACKAGE_e2fsprogs)
         if [[ $PROFILE == openclash ]]; then
             required+=(PACKAGE_luci-app-openclash PACKAGE_dnsmasq-full PACKAGE_kmod-tun PACKAGE_kmod-nft-tproxy)
         fi
@@ -64,6 +65,7 @@ esac
 bin=openwrt/bin/targets/amlogic/meson8b
 scripts/pack-emmc-burn.sh "$bin" out
 cp "$bin"/*.manifest out/manifest.txt
+grep '^autocore ' out/manifest.txt
 if [[ $PROFILE == openclash ]]; then
     grep '^luci-app-openclash ' out/manifest.txt
 elif grep -q '^luci-app-openclash ' out/manifest.txt; then

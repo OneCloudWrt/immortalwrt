@@ -60,16 +60,39 @@ if [[ $mode == --backup ]]; then backup_bootloader; exit 0; fi
 for cmd in dd mkfs.fat mkfs.ext4 parted tar mount umount sync; do
     command -v "$cmd" >/dev/null || die "Missing $cmd"
 done
-# Only reuse the expected 108/364 MiB layout. Never silently repartition.
+# The MBR in hzyitc build-20221028-0940 starts boot at 16 MiB.
+# Older installations made by this script reserve 108 MiB instead.
+read_geometry() {
+    p1_start=$(cat "$sys/mmcblk1p1/start")
+    p1_size=$(cat "$sys/mmcblk1p1/size")
+    p2_start=$(cat "$sys/mmcblk1p2/start")
+    p2_size=$(cat "$sys/mmcblk1p2/size")
+    echo "eMMC sectors: p1 start=$p1_start size=$p1_size; p2 start=$p2_start size=$p2_size"
+}
+
+# Explicit repartitioning retains the existing conservative 108 MiB reservation.
+boot_start=221184
+root_start=745472
 if [[ ! -b $boot || ! -b $root ]]; then
     (( repart )) || die "Missing partitions. Inspect the disk before using --repartition."
-elif [[ $(cat "$sys/mmcblk1p1/start") != 221184 ||
-        $(cat "$sys/mmcblk1p1/size") != 524288 ||
-        $(cat "$sys/mmcblk1p2/start") != 745472 ]]; then
-    (( repart )) || die "Unexpected layout. Inspect it before using --repartition."
+else
+    read_geometry
+    if (( ! repart )); then
+        case "$p1_start:$p1_size:$p2_start" in
+            32768:524288:557056|221184:524288:745472) ;;
+            *) die "Unexpected layout. Expected p1 at 16 or 108 MiB, size 256 MiB, followed by p2. No changes made." ;;
+        esac
+        (( p2_size > 0 && p2_start + p2_size <= sectors )) || die "Root partition exceeds eMMC bounds."
+        boot_start=$p1_start
+        root_start=$p2_start
+        original_size=$p2_size
+    fi
 fi
-capacity=$((sectors / 2 - 364 * 1024))
-if (( ! repart )); then capacity=$(( $(cat "$sys/mmcblk1p2/size") / 2 )); fi
+if (( repart )); then
+    capacity=$(( (sectors - root_start) / 2 ))
+else
+    capacity=$(( original_size / 2 ))
+fi
 used=$(df -Pk / | awk 'END {print $3}')
 (( used > 0 && used + 131072 < capacity * 9 / 10 )) || die "Insufficient destination space."
 
@@ -112,9 +135,15 @@ if (( repart )); then
     sleep 2
 fi
 check_target
-[[ -b $boot && -b $root && $(cat "$sys/mmcblk1p1/start") == 221184 &&
-   $(cat "$sys/mmcblk1p1/size") == 524288 && $(cat "$sys/mmcblk1p2/start") == 745472 &&
-   $(cat "$sys/mmcblk1p2/size") -ge $((capacity * 2 - 4096)) ]] || die "Unexpected target geometry."
+[[ -b $boot && -b $root ]] || die "Missing target partitions."
+read_geometry
+(( p1_start == boot_start && p1_size == 524288 && p2_start == root_start &&
+   p2_start + p2_size <= sectors )) || die "Unexpected target geometry."
+if (( repart )); then
+    (( p2_size >= capacity * 2 - 4096 )) || die "Unexpected root partition size."
+else
+    (( p2_size == original_size )) || die "Root partition size changed."
+fi
 mkfs.fat -F 32 -n BOOT "$boot"
 mount "$boot" "$work/boot"
 for f in "${files[@]}"; do cp "$work/source/$f" "$work/boot/$f"; done

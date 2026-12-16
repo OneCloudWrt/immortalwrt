@@ -16,6 +16,7 @@ Lite 版使用 `PROFILE=lite scripts/build.sh`，自动跳过 mihomo。IP 与网
 ## 版本和输出
 
 - `config/base.config` 是共享配置，OpenClash 版叠加 `config/openclash.config`。
+- 两个版本都启用 ImmortalWrt 的 `autocore`。构建时应用 `patches/immortalwrt/001-autocore-meson8b-tempinfo.patch`，允许 `amlogic/meson8b` 安装官方 `/sbin/tempinfo`。LuCI 通过原有的 `getTempInfo` 接口显示 `thermal_zone0` 的温度。
 - `config/versions.env` 记录上游 Tag、commit、内核版本、修订号及外部二进制 SHA256。升级时核对下载来源和哈希，检查 feeds 与内核补丁，重新验证两个版本。首次记录的哈希基于实际下载文件。
 - `scripts/check-patches.sh` 在 Linux 对应版本的原始文件上检查补丁。完整编译仍需验证 ImmortalWrt 通用补丁叠加后的结果。
 - 封包校验 MBR、FAT32、ext4、启动文件、运维脚本、可选核心及烧录包回读。目标分区为 64 MiB boot 和 512 MiB rootfs，修改布局时同步更新检查与文档。

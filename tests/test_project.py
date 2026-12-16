@@ -26,12 +26,16 @@ class ProjectTests(unittest.TestCase):
             init = (tree / "files/etc/uci-defaults/99-onecloud-init").read_text()
             self.assertNotIn("__LAN_", init)
             self.assertIn("10.0.0.5", init)
+            self.assertIn("CONFIG_PACKAGE_autocore=y", config)
+            self.assertFalse((tree / "files/sbin/tempinfo").exists())
+            for acl in ("onecloud-temperature.json", "luci-mod-status-autocore.json"):
+                self.assertFalse((tree / "files/usr/share/rpcd/acl.d" / acl).exists())
 
     def test_config_after_feeds(self):
         for case in ("lite", "openclash", "missing"):
             cwd = self.tmp / case
             cwd.mkdir()
-            for item in ("scripts", "config", "files", "target"):
+            for item in ("scripts", "config", "files", "target", "patches"):
                 (cwd / item).symlink_to(Path(item).resolve())
             tools = cwd / "bin"
             tools.mkdir()
@@ -43,11 +47,15 @@ class ProjectTests(unittest.TestCase):
 . config/versions.env
 if [ "$1" = clone ]; then
     echo "LINUX_VERSION-6.12 = .${KERNEL_VERSION##*.}" > openwrt/target/linux/generic/kernel-6.12
+elif [ "$3" = apply ]; then
+    grep -q '^+ifneq .*amlogic/meson8b ' "$4"
+    touch openwrt/autocore-patched
 else
     echo "$IMMORTAL_COMMIT"
 fi
 """,
                 tree / "scripts/feeds": """
+test -f autocore-patched
 test ! -e .config
 if [ "$1" = install ]; then echo stale > .config; fi
 """,
@@ -67,6 +75,7 @@ if [ "$CASE" = missing ]; then : > .config; fi
             if case == "missing":
                 self.assertNotEqual(run.returncode, 0)
                 self.assertIn("CONFIG_PACKAGE_bash=y", run.stderr)
+                self.assertIn("CONFIG_PACKAGE_autocore=y", run.stderr)
                 self.assertIn("CONFIG_PACKAGE_luci-app-openclash=y", run.stderr)
             else:
                 self.assertEqual(run.returncode, 0, run.stderr)
@@ -112,7 +121,8 @@ esac
             self.assertIn("firewall.@zone[2].masq=1", log.read_text())
 
     def run_disk(self, name, *args, mounted=False, missing=False, command_fail="",
-                 device_type="MMC", root_size="14754528"):
+                 device_type="MMC", root_size="14754528",
+                 boot_start="221184", root_start="745472", disk_size="15500000"):
         # Only mocked commands are on PATH. Never open real block devices.
         tools = self.tmp / "bin"
         tools.mkdir(exist_ok=True)
@@ -122,8 +132,8 @@ esac
                 path.symlink_to(shutil.which(tool))
         sys = self.tmp / "sys/class/block/mmcblk1"
         for f, val in {"device/cid": "abc", "device/type": device_type, "dev": "179:32",
-                       "ro": "0", "size": "15500000", "mmcblk1p1/start": "221184",
-                       "mmcblk1p1/size": "524288", "mmcblk1p2/start": "745472",
+                       "ro": "0", "size": disk_size, "mmcblk1p1/start": boot_start,
+                       "mmcblk1p1/size": "524288", "mmcblk1p2/start": root_start,
                        "mmcblk1p2/size": root_size}.items():
             (sys / f).parent.mkdir(parents=True, exist_ok=True)
             (sys / f).write_text(val)
@@ -169,6 +179,26 @@ resize2fs() { record resize2fs; }
             self.assertIn("Target:", result.stdout)
         self.assertFalse((self.tmp / "writes").exists())
         self.assertTrue(list(self.tmp.glob("onecloud-*/source/dtb")))
+
+    def test_uboot_partition_layout(self):
+        # Both MBR copies in the pinned hzyitc eMMC.burn.img use these LBAs.
+        layout = dict(boot_start="32768", root_start="557056", root_size="14712832",
+                      disk_size="15269888")
+        result = self.run_disk("install-to-emmc", "--check", **layout)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("7356416 KiB root partition", result.stdout)
+        self.assertFalse((self.tmp / "writes").exists())
+        result = self.run_disk("install-to-emmc", "--yes", command_fail="mkfs.fat", **layout)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.tmp / "writes").read_text(), "mkfs.fat\n")
+
+    def test_refuse_mixed_or_oversize_layout(self):
+        for opts in (dict(boot_start="32768"), dict(root_start="557056"),
+                     dict(root_size="15500000")):
+            result = self.run_disk("install-to-emmc", "--yes", **opts)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("eMMC sectors:", result.stdout)
+        self.assertFalse((self.tmp / "writes").exists())
 
     def test_refuse_mounted_or_incomplete(self):
         for options, message in [({"mounted": True}, "Mounted target"), ({"missing": True}, "Missing dtb")]:
