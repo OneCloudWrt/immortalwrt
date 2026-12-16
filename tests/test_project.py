@@ -64,15 +64,11 @@ if [ "$2" = feeds/luci ]; then test -s "$4"; exit; fi
 . config/versions.env
 if [ "$1" = clone ]; then
     echo "LINUX_VERSION-6.12 = .${KERNEL_VERSION##*.}" > openwrt/target/linux/generic/kernel-6.12
-elif [ "$3" = apply ]; then
-    grep -q '^+ifneq .*amlogic/meson8b ' "$4"
-    touch openwrt/autocore-patched
 else
     echo "$IMMORTAL_COMMIT"
 fi
 """,
                 tree / "scripts/feeds": """
-test -f autocore-patched
 test ! -e .config
 if [ "$1" = install ]; then echo stale > .config; fi
 """,

@@ -10,7 +10,6 @@ if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
 prepare() {
     git clone --depth 1 --branch "$IMMORTAL_TAG" https://github.com/immortalwrt/immortalwrt.git openwrt
     [[ $(git -C openwrt rev-parse HEAD) == "$IMMORTAL_COMMIT" ]]
-    git -C openwrt apply "$PWD/patches/immortalwrt/001-autocore-meson8b-tempinfo.patch"
     if [[ ${GITHUB_ACTIONS:-} == true ]]; then
         mkdir -p "$HOME/.cache/onecloud-dl"
         ln -s "$HOME/.cache/onecloud-dl" openwrt/dl
@@ -25,7 +24,7 @@ prepare() {
     (
         cd openwrt
         ./scripts/feeds update -a
-        git -C feeds/luci apply "$OLDPWD/patches/luci/001-start-first-subscription.patch"
+        git -C feeds/luci apply "$OLDPWD"/patches/luci/*.patch
         ./scripts/feeds install -a
         # feeds refreshes any existing .config before package symbols are available.
         cp onecloud.config .config

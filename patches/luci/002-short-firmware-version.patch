@@ -1,0 +1,10 @@
+--- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
++++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
+@@ -97,3 +97,6 @@
+ 			_('Target Platform'),  (L.isObject(boardinfo.release) ? boardinfo.release.target : ''),
+-			_('Firmware Version'), (L.isObject(boardinfo.release) ? boardinfo.release.description + ' / ' : '') + (luciversion || ''),
++			_('Firmware Version'), (L.isObject(boardinfo.release) && boardinfo.release.distribution && boardinfo.release.version)
++				? E('span', { title: boardinfo.release.description + ' / ' + luciversion },
++					[ boardinfo.release.distribution + ' ' + boardinfo.release.version ])
++				: (boardinfo.release?.description || luciversion),
+ 			_('Kernel Version'),   boardinfo.kernel,

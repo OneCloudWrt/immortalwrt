@@ -15,7 +15,7 @@ IP 与网关必须是同一 /24 下不同的主机地址。每次构建使用新
 
 ## 配置和输出
 
-- `config/onecloud.config` 为唯一固件配置（含中文 LuCI、`autocore`、`kmod-tcp-bbr`、OpenClash 及磁盘工具）。构建时应用 `patches/immortalwrt/001-autocore-meson8b-tempinfo.patch`，允许 `amlogic/meson8b` 安装官方 `/sbin/tempinfo`，LuCI 通过 `getTempInfo` 显示 `thermal_zone0` 温度。
+- `config/onecloud.config` 为唯一固件配置（含中文 LuCI、`autocore`、`kmod-tcp-bbr`、OpenClash 及磁盘工具）。官方 `autocore` 的 `/sbin/cpuinfo` 读取 `thermal_zone0`，LuCI 通过 `getCPUInfo` 在“架构”栏显示温度。
 - 内置旁路由网络调优：`files/etc/sysctl.d/99-onecloud.conf`（关闭单臂 IPv4 ICMP Redirect、BBR + `fq_codel`、7.5 MB Socket 缓冲）、`files/usr/libexec/platform/packet-steering.sh`（将 `eth0` RPS/RFS 分配至 CPU1-3，保留 CPU0 处理 `eth0` IRQ），以及 `99-onecloud-init` 关闭 FullCone 并开启标准 LAN 地址伪装。
 - `files/etc/uci-defaults/zz-onecloud-openclash` 与 `openclash_custom_sniffer.yaml` 预置 ARMv7 Meta 核心参数、防火墙直转 DNS（`enable_redirect_dns=2`）、Meta Sniffer 与 Geo/CHNRoute 自动更新（默认 Redir-Host，首次订阅由 `patches/luci/001-start-first-subscription.patch` 启用服务并复用上游重启逻辑）。
 - `config/versions.env` 记录上游 Tag、commit、内核版本及外部二进制 SHA256。升级时核对下载来源和哈希，检查 feeds 与内核补丁。首次记录的哈希基于实际下载文件。
