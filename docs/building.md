@@ -23,6 +23,6 @@ Lite 版使用 `PROFILE=lite scripts/build.sh`，自动跳过 mihomo。IP 与网
 
 ## GitHub Actions
 
-Push 和 PR 运行 CI。手动构建上传 firmware Artifact。仅在 main 勾选 draft 后，独立的 Release 工作流才获得写权限并生成草稿。标签格式为 `v25.12.2-r1-openclash` 或 `v25.12.2-r1-lite`。同一版本变更配置或重新发布时递增 REVISION。
+Push 和 PR 运行 CI。手动构建上传 firmware Artifact。仅在 main 分支勾选 **Create a draft firmware release (main only)** 后，独立的 Release 工作流才获得写权限并生成草稿。标签格式为 `v25.12.2-r1-openclash` 或 `v25.12.2-r1-lite`。同一版本变更配置或重新发布时递增 REVISION。
 
 发布前下载并验证本次产物，补充[实测记录](compatibility.md)、已知问题、更新日志、源码和第三方许可证材料。检查草稿中的版本、LAN 地址和核心选项，再由维护者手动发布。自定义 LAN 设置会出现在产物中。

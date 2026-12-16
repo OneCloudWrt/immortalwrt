@@ -1,4 +1,4 @@
-name: Draft release
+name: Prepare OneCloud Firmware Release
 on:
   workflow_call:
     inputs:
@@ -9,13 +9,16 @@ permissions:
   contents: write
 jobs:
   draft:
+    name: Create Draft Firmware Release
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - name: Download firmware artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: firmware
           path: out
-      - working-directory: out
+      - name: Verify checksums and create a draft release
+        working-directory: out
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

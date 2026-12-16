@@ -10,23 +10,23 @@ on:
         default: openclash
         required: true
       lan_ip:
-        description: "Default side-router LAN IP"
+        description: "LAN management IP address"
         required: true
         default: "192.168.1.250"
         type: string
       lan_gw:
-        description: "Default main router gateway / DNS IP"
+        description: "Main router IP address (gateway and primary DNS)"
         required: true
         default: "192.168.1.1"
         type: string
       bundle_meta_core:
-        description: "Pre-bundle pinned mihomo (clash_meta) armv7 core (OpenClash only)"
+        description: "Include the mihomo core (OpenClash only)"
         required: false
         default: true
         type: boolean
 
       draft:
-        description: Create a draft release from main after successful checks
+        description: Create a draft firmware release (main only)
         type: boolean
         default: false
 
@@ -35,6 +35,7 @@ permissions:
 
 jobs:
   build:
+    name: Build Firmware Images
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     outputs:
@@ -56,16 +57,18 @@ jobs:
           key: dl-${{ runner.os }}-${{ hashFiles('config/*') }}
       - name: Install feeds and check firmware configuration
         run: scripts/build.sh prepare
-      - name: Compile and package firmware
+      - name: Compile firmware and package USB burn and raw disk images
         id: firmware
         run: scripts/build.sh compile
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - name: Upload firmware images and checksums
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: firmware
           path: out/
           if-no-files-found: error
 
   draft:
+    name: GitHub Releases
     if: inputs.draft && github.ref == 'refs/heads/main'
     needs: build
     permissions:
