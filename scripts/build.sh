@@ -4,10 +4,8 @@ set -euo pipefail
 . config/versions.env
 LAN_IP=${LAN_IP:-192.168.1.250}
 LAN_GW=${LAN_GW:-192.168.1.1}
-export BUNDLE_CORE=${BUNDLE_CORE:-true}
-[[ $BUNDLE_CORE == true || $BUNDLE_CORE == false ]]
 [[ ! -e out ]] || { echo 'Move the previous out/ before building.'; exit 1; }
-tag=$IMMORTAL_TAG-$REVISION
+tag=$IMMORTAL_TAG-${REVISION:-local}
 if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
 prepare() {
     git clone --depth 1 --branch "$IMMORTAL_TAG" https://github.com/immortalwrt/immortalwrt.git openwrt
@@ -18,17 +16,16 @@ prepare() {
         ln -s "$HOME/.cache/onecloud-dl" openwrt/dl
     fi
     python3 scripts/configure.py openwrt "$LAN_IP" "$LAN_GW"
-    if [[ $BUNDLE_CORE == true ]]; then
-        core=openwrt/files/etc/openclash/core
-        mkdir -p "$core"
-        curl -fLSs --retry 3 "https://github.com/MetaCubeX/mihomo/releases/download/$MIHOMO_VER/mihomo-linux-armv7-$MIHOMO_VER.gz" -o openwrt/meta.gz
-        echo "$MIHOMO_SHA256  openwrt/meta.gz" | sha256sum -c -
-        gzip -dc openwrt/meta.gz > "$core/clash_meta"
-        chmod 755 "$core/clash_meta"
-    fi
+    core=openwrt/files/etc/openclash/core
+    mkdir -p "$core"
+    curl -fLSs --retry 3 "https://github.com/MetaCubeX/mihomo/releases/download/$MIHOMO_VER/mihomo-linux-armv7-$MIHOMO_VER.gz" -o openwrt/meta.gz
+    echo "$MIHOMO_SHA256  openwrt/meta.gz" | sha256sum -c -
+    gzip -dc openwrt/meta.gz > "$core/clash_meta"
+    chmod 755 "$core/clash_meta"
     (
         cd openwrt
         ./scripts/feeds update -a
+        git -C feeds/luci apply "$OLDPWD/patches/luci/001-start-first-subscription.patch"
         ./scripts/feeds install -a
         # feeds refreshes any existing .config before package symbols are available.
         cp onecloud.config .config
@@ -72,11 +69,11 @@ cp config/versions.env out/versions.env
 cp LICENSE NOTICE out/
 jq -n --arg project "$(git rev-parse HEAD)" --arg upstream "$IMMORTAL_COMMIT" \
     --arg kernel "$KERNEL_VERSION" --arg tag "$tag" --arg uboot "$UBOOT_TAG" \
-    --arg core "$MIHOMO_VER" --argjson bundle "$BUNDLE_CORE" \
+    --arg core "$MIHOMO_VER" \
     --arg ip "$LAN_IP" --arg gw "$LAN_GW" --arg built "$(date -u +%FT%TZ)" \
     --arg openclash "$(awk '$1=="luci-app-openclash"{print $NF}' out/manifest.txt)" \
     '{project:$project, upstream:$upstream, kernel:$kernel, tag:$tag, uboot:$uboot,
-      mihomo:(if $bundle then $core else null end), openclash:$openclash,
+      mihomo:$core, openclash:$openclash,
       lan_ip:$ip, gateway:$gw, built_at:$built}' > out/build-info.json
 (
     cd out

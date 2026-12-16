@@ -5,18 +5,18 @@
 [构建固件](../../actions/workflows/build.yml) · [查看发布](../../releases) · [刷机指南](docs/flashing.md) · [恢复与排障](docs/recovery.md) · [验证记录](docs/compatibility.md)
 
 > [!WARNING]
-> **实验阶段，完整编译和实机启动尚待验证。** 线刷、安装和重新分区可能清空 eMMC。先备份数据并准备恢复方案。首次启动请使用隔离网络，root 默认密码为 `password`，登录后及时修改密码。
+> **实验阶段，各版本的构建和实机验证情况见[验证记录](docs/compatibility.md)。** 线刷、安装和重新分区可能清空 eMMC。先备份数据并准备恢复方案。首次启动请使用隔离网络，root 默认密码为 `password`，登录后及时修改密码。
 
 ## 特性一览
 
 - 基于 ImmortalWrt `v25.12.2` 和 Linux `6.12.103`（`arm_cortex-a5_vfpv4`），含 OneCloud 设备树、内核补丁、`autocore` 温度显示和 `schedutil` 默认调频。
-- 预装中文 LuCI、OpenClash（含 `dnsmasq-full`、TProxy、TUN，默认内置 `mihomo` ARMv7 核心，可在构建参数取消）及手动 eMMC 安装/扩容工具。
+- 预装中文 LuCI、OpenClash（含 `dnsmasq-full`、TProxy、TUN，内置 `mihomo` ARMv7 核心）及手动 eMMC 安装/扩容工具。
 - 内置单臂旁路由调优：TCP BBR + `fq_codel`、7.5 MB Socket 缓冲、关闭 ICMP Redirect、`eth0` RPS/RFS 分流至 CPU1-3。
 - 安装 kmod 前请核对内核 ABI，避免强制安装不匹配的软件包。
 
 ## 获取固件
 
-在自己的 Fork 开启 Actions，选择 **Build OneCloud ImmortalWrt eMMC Firmware → Run workflow**，设置 LAN 地址、网关及是否内置 mihomo 核心。完成后下载 **firmware** Artifact 并解压，维护者发布后也可从 Releases 下载。
+在自己的 Fork 开启 Actions，选择 **Build OneCloud ImmortalWrt eMMC Firmware → Run workflow**，设置 LAN 地址和网关。main 分支构建成功并通过校验后自动发布到 [Releases](../../releases)，也可以下载 **firmware** Artifact。
 
 | 使用场景 | 文件 |
 |---|---|
@@ -39,7 +39,9 @@
 | DHCPv4、DHCPv6、RA、流卸载、FullCone | 关闭 |
 | 旁路由网络优化 | BBR + `fq_codel`、7.5 MB Socket 缓冲、关闭 ICMP Redirect、`eth0` RPS/RFS（CPU1-3）及 LAN 地址伪装 |
 
-自定义地址以 `build-info.json` 为准。直连时可将电脑临时设为同网段未占用地址，如 `192.168.1.10/24`。修改默认密码后再接入日常网络。OpenClash 版需自行导入配置，未内置核心时还需先安装核心。
+自定义地址以 `build-info.json` 为准。直连时可将电脑临时设为同网段未占用地址，如 `192.168.1.10/24`。
+
+在 LuCI 的 **服务 → OpenClash → 配置订阅** 添加兼容 Mihomo 的订阅链接，保存并更新订阅。首次成功下载有效配置后自动启用 OpenClash，默认使用 **Redir-Host** 和规则模式。
 
 ## 手动维护
 

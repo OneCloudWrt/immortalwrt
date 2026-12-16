@@ -13,15 +13,6 @@ on:
         required: true
         default: "192.168.1.1"
         type: string
-      bundle_meta_core:
-        description: "Include the mihomo core"
-        required: false
-        default: true
-        type: boolean
-      draft:
-        description: Create a draft firmware release (main only)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -36,7 +27,7 @@ jobs:
     env:
       LAN_IP: ${{ inputs.lan_ip }}
       LAN_GW: ${{ inputs.lan_gw }}
-      BUNDLE_CORE: ${{ inputs.bundle_meta_core }}
+      REVISION: r${{ github.run_number }}.${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -59,9 +50,9 @@ jobs:
           path: out/
           if-no-files-found: error
 
-  draft:
-    name: Create Draft Firmware Release
-    if: inputs.draft && github.ref == 'refs/heads/main'
+  release:
+    name: Publish Firmware Release
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -72,7 +63,7 @@ jobs:
         with:
           name: firmware
           path: out
-      - name: Verify checksums and create a draft release
+      - name: Verify checksums and publish firmware
         working-directory: out
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,10 +71,5 @@ jobs:
           TAG: ${{ needs.build.outputs.tag }}
         run: |
           sha256sum -c sha256sums.txt
-          [[ $TAG =~ ^v[0-9.]+-r[0-9]+$ ]]
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo 'Release exists. Bump REVISION in config/versions.env.'
-            exit 1
-          fi
-          gh release create "$TAG" ./* --draft --target "$GITHUB_SHA" \
+          gh release create "$TAG" ./* --target "$GITHUB_SHA" \
             --title "OneCloud $TAG" --notes "WS1608 · Check sha256sums.txt before flashing. Default root password: password. Isolate the device on first boot. Flashing erases data. See README and build-info.json for LAN and build settings."

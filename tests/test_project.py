@@ -1,3 +1,5 @@
+import gzip
+import hashlib
 import os
 import shutil
 import struct
@@ -41,15 +43,24 @@ class ProjectTests(unittest.TestCase):
         for case in ("ok", "missing"):
             cwd = self.tmp / case
             cwd.mkdir()
-            for item in ("scripts", "config", "files", "target", "patches"):
+            for item in ("scripts", "files", "target", "patches"):
                 (cwd / item).symlink_to(Path(item).resolve())
+            (cwd / "config").mkdir()
+            core = gzip.compress(b"test core")
+            (cwd / "core.gz").write_bytes(core)
+            versions = Path("config/versions.env").read_text()
+            (cwd / "config/versions.env").write_text(
+                versions + f"\nMIHOMO_SHA256={hashlib.sha256(core).hexdigest()}\n")
+            shutil.copy("config/onecloud.config", cwd / "config")
             tools = cwd / "bin"
             tools.mkdir()
             tree = cwd / "openwrt"
             (tree / "scripts").mkdir(parents=True)
             (tree / "target/linux/generic").mkdir(parents=True)
             stubs = {
+                tools / "curl": 'cp core.gz openwrt/meta.gz',
                 tools / "git": """
+if [ "$2" = feeds/luci ]; then test -s "$4"; exit; fi
 . config/versions.env
 if [ "$1" = clone ]; then
     echo "LINUX_VERSION-6.12 = .${KERNEL_VERSION##*.}" > openwrt/target/linux/generic/kernel-6.12
@@ -74,7 +85,7 @@ if [ "$CASE" = missing ]; then : > .config; fi
             for path, body in stubs.items():
                 path.write_text("#!/bin/sh -e\n" + body)
                 path.chmod(0o755)
-            env = dict(PATH=f"{tools}:{os.environ['PATH']}", BUNDLE_CORE="false", CASE=case)
+            env = dict(PATH=f"{tools}:{os.environ['PATH']}", CASE=case)
             run = subprocess.run(["bash", "scripts/build.sh", "prepare"], cwd=cwd,
                                  env=env, capture_output=True, text=True)
             if case == "missing":
@@ -85,6 +96,7 @@ if [ "$CASE" = missing ]; then : > .config; fi
                 self.assertIn("CONFIG_PACKAGE_luci-app-openclash=y", run.stderr)
             else:
                 self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual((tree / "files/etc/openclash/core/clash_meta").read_bytes(), b"test core")
                 init = (tree / "files/etc/uci-defaults/99-onecloud-init").read_text()
                 self.assertIn('network.lan.ipaddr=192.168.1.250"', init)
                 self.assertIn('network.lan.gateway=192.168.1.1"', init)
@@ -187,6 +199,8 @@ esac
         self.assertEqual(res.returncode, 0, res.stderr)
         oc_log = (self.tmp / "oc.log").read_text()
         self.assertIn("set openclash.config.core_version='linux-armv7'", oc_log)
+        for key in ("operation_mode", "en_mode"):
+            self.assertIn(f"set openclash.config.{key}='redir-host'", oc_log)
         self.assertIn("set openclash.config.enable_redirect_dns='2'", oc_log)
         self.assertIn("set openclash.config.enable_meta_sniffer='1'", oc_log)
         self.assertIn("commit openclash", oc_log)
