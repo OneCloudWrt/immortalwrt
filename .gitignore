@@ -1,0 +1,7 @@
+openwrt/
+out/
+work/
+*.img
+*.img.gz
+*.img.xz
+.DS_Store

@@ -1,0 +1,74 @@
+#!/bin/sh
+# Expand the active root partition (eMMC / USB / TF card) to use remaining free space
+# on that boot device, and resize the ext4 root filesystem online.
+# Never touches any other block device (e.g., booting from USB will NOT touch eMMC).
+
+set -eu
+
+log() {
+    logger -t expand-rootfs "$*" 2>/dev/null || true
+    echo "[expand-rootfs] $*"
+}
+
+ROOT_DEV="$(sed -n 's/.*root=\([^ ]*\).*/\1/p' /proc/cmdline | head -n 1)"
+if [ -z "$ROOT_DEV" ] || [ ! -b "$ROOT_DEV" ]; then
+    ROOT_DEV="$(awk '$2 == "/" && $1 ~ /^\/dev\// {print $1; exit}' /proc/mounts)"
+fi
+
+if [ -z "$ROOT_DEV" ] || [ ! -b "$ROOT_DEV" ]; then
+    log "Root block device not found, skipping."
+    exit 0
+fi
+
+case "$ROOT_DEV" in
+    /dev/mmcblk*p[0-9]*)
+        DISK="${ROOT_DEV%p*}"
+        PART_NUM="${ROOT_DEV##*p}"
+        NEXT_PART="${DISK}p$((PART_NUM + 1))"
+        ;;
+    /dev/sd[a-z][0-9]*)
+        DISK="$(echo "$ROOT_DEV" | sed -E 's/[0-9]+$//')"
+        PART_NUM="$(echo "$ROOT_DEV" | sed -E 's/^.*[^0-9]([0-9]+)$/\1/')"
+        NEXT_PART="${DISK}$((PART_NUM + 1))"
+        ;;
+    *)
+        log "Unsupported root device: $ROOT_DEV, skipping."
+        exit 0
+        ;;
+esac
+
+DISK_NAME="${DISK#/dev/}"
+PART_NAME="${ROOT_DEV#/dev/}"
+
+if [ -b "$NEXT_PART" ]; then
+    log "Found subsequent partition ${NEXT_PART}; skipping partition table growth."
+elif [ -r "/sys/class/block/${DISK_NAME}/size" ] && \
+     [ -r "/sys/class/block/${DISK_NAME}/${PART_NAME}/start" ] && \
+     [ -r "/sys/class/block/${DISK_NAME}/${PART_NAME}/size" ]; then
+    DISK_SECTORS="$(cat "/sys/class/block/${DISK_NAME}/size")"
+    PART_START="$(cat "/sys/class/block/${DISK_NAME}/${PART_NAME}/start")"
+    PART_SIZE="$(cat "/sys/class/block/${DISK_NAME}/${PART_NAME}/size")"
+    PART_END=$((PART_START + PART_SIZE))
+    FREE_SECTORS=$((DISK_SECTORS - PART_END))
+
+    # Grow partition if more than 16 MiB (32768 sectors) remains unallocated
+    if [ "$FREE_SECTORS" -gt 32768 ]; then
+        if command -v parted >/dev/null 2>&1; then
+            log "Growing ${ROOT_DEV} on ${DISK} to 100% (free sectors: ${FREE_SECTORS})..."
+            parted -f -s "$DISK" resizepart "$PART_NUM" 100% || true
+            if command -v partx >/dev/null 2>&1; then
+                partx -u "$DISK" 2>/dev/null || true
+            fi
+        fi
+    fi
+fi
+
+if command -v resize2fs >/dev/null 2>&1; then
+    log "Resizing ext4 filesystem on ${ROOT_DEV}..."
+    resize2fs "$ROOT_DEV" || true
+    log "Done. Current rootfs usage: $(df -h / | awk 'NR==2 {print $2 " total, " $4 " avail"}')"
+else
+    log "resize2fs not installed, skipping."
+fi
+
+exit 0

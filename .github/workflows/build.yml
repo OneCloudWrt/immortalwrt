@@ -1,0 +1,165 @@
+name: Build OneCloud ImmortalWrt eMMC Firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "ImmortalWrt release tag (e.g. v25.12.2) or branch"
+        required: true
+        default: "v25.12.2"
+        type: string
+      lan_ip:
+        description: "Default side-router LAN IP"
+        required: true
+        default: "192.168.31.250"
+        type: string
+      lan_gw:
+        description: "Default main router gateway / DNS IP"
+        required: true
+        default: "192.168.31.1"
+        type: string
+      bundle_meta_core:
+        description: "Pre-bundle latest mihomo (clash_meta) armv7 core into /etc/openclash/core/clash_meta"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build and packaging dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo -E apt-get -qq update
+          sudo -E apt-get -qq install -y \
+            curl git build-essential jq \
+            dosfstools mtools u-boot-tools e2fsprogs parted xz-utils
+          sudo -E apt-get -qq install -y img2simg || sudo -E apt-get -qq install -y android-sdk-libsparse-utils
+          sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
+
+      - name: Clone ImmortalWrt release
+        run: |
+          git clone --depth 1 --branch "${{ inputs.ref }}" https://github.com/immortalwrt/immortalwrt.git openwrt
+          git -C openwrt describe --tags --always
+
+      - name: Inject amlogic/meson8b target and first-boot files
+        run: |
+          cp -r target/linux/amlogic openwrt/target/linux/amlogic
+          chmod 755 openwrt/target/linux/amlogic/image/gen_aml_emmc_img.sh
+          chmod 755 openwrt/target/linux/amlogic/base-files/etc/board.d/02_network
+
+          mkdir -p openwrt/files/usr/sbin openwrt/files/etc/uci-defaults
+          cp files/usr/sbin/expand-rootfs openwrt/files/usr/sbin/expand-rootfs
+          cp files/usr/sbin/install-to-emmc openwrt/files/usr/sbin/install-to-emmc
+          sed \
+            -e "s|__LAN_IP__|${{ inputs.lan_ip }}|g" \
+            -e "s|__LAN_GW__|${{ inputs.lan_gw }}|g" \
+            files/etc/uci-defaults/99-onecloud-init > openwrt/files/etc/uci-defaults/99-onecloud-init
+
+          chmod 755 \
+            openwrt/files/usr/sbin/expand-rootfs \
+            openwrt/files/usr/sbin/install-to-emmc \
+            openwrt/files/etc/uci-defaults/99-onecloud-init
+
+      - name: Pre-bundle mihomo (clash_meta) armv7 core
+        if: ${{ inputs.bundle_meta_core }}
+        run: |
+          mkdir -p openwrt/files/etc/openclash/core
+          META_URL=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
+            | jq -r '.assets[] | select(.name | test("^mihomo-linux-armv7-v[0-9.]+\\.gz$")) | .browser_download_url' \
+            | head -n 1)
+          if [ -z "$META_URL" ]; then
+            echo "Failed to resolve mihomo linux-armv7 release URL!"
+            exit 1
+          fi
+          echo "Downloading clash_meta core from: $META_URL"
+          curl -fsSL "$META_URL" | gunzip > openwrt/files/etc/openclash/core/clash_meta
+          chmod 755 openwrt/files/etc/openclash/core/clash_meta
+          ls -lh openwrt/files/etc/openclash/core/clash_meta
+
+      - name: Update and install feeds
+        working-directory: openwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Restore dl source cache
+        uses: actions/cache@v4
+        with:
+          path: openwrt/dl
+          key: immortalwrt-emmc-dl-${{ inputs.ref }}-${{ hashFiles('config/onecloud.config') }}
+          restore-keys: |
+            immortalwrt-emmc-dl-${{ inputs.ref }}-
+            immortalwrt-emmc-dl-
+
+      - name: Configure and download sources
+        working-directory: openwrt
+        run: |
+          cp ../config/onecloud.config .config
+          make defconfig
+          grep -q "^CONFIG_TARGET_ROOTFS_EXT4FS=y$" .config
+          grep -q "^CONFIG_PACKAGE_luci-app-openclash=y$" .config
+          grep -q "^CONFIG_PACKAGE_dnsmasq-full=y$" .config
+          grep -q "^CONFIG_PACKAGE_dosfstools=y$" .config
+          grep -q "^CONFIG_PACKAGE_resize2fs=y$" .config
+          grep -q "^CONFIG_PACKAGE_parted=y$" .config
+          make download -j$(nproc)
+          find dl -size -1024c -exec ls -l {} \; -delete
+
+      - name: Compile ImmortalWrt
+        working-directory: openwrt
+        run: |
+          make -j$(nproc) || make -j1 V=s
+
+      - name: Package eMMC burn image and raw disk image
+        id: package
+        run: |
+          chmod +x scripts/pack-emmc-burn.sh
+          ./scripts/pack-emmc-burn.sh openwrt/bin/targets/amlogic/meson8b out
+          cp openwrt/.config out/config.txt
+
+          BUILD_DATE=$(TZ=Asia/Shanghai date +"%Y%m%d-%H%M")
+          echo "tag=${{ inputs.ref }}-${BUILD_DATE}" >> "$GITHUB_OUTPUT"
+          ls -lh out/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.package.outputs.tag }}
+          name: "OneCloud eMMC ImmortalWrt ${{ inputs.ref }} + OpenClash (${{ steps.package.outputs.tag }})"
+          body: |
+            Dedicated bare-metal eMMC ImmortalWrt + OpenClash firmware for Thunder OneCloud WS1608 (`amlogic/meson8b`, `arm_cortex-a5_vfpv4`, Linux 6.12).
+
+            ### Artifacts
+            - **`immortalwrt-onecloud-emmc.burn.img.xz`**: Amlogic USB Burning Tool direct eMMC flash image (with `hzyitc/u-boot` + `AmlImg` verification)
+            - **`immortalwrt-onecloud-emmc.img.gz`**: Raw dual-partition disk image (for `dd` / USB / SD flashing)
+            - **`sha256sums.txt`**: SHA256 checksums for both images
+            - **`config.txt`**: Final resolved `.config` used for this build
+
+            ### Defaults
+            - **Release / Ref**: `${{ inputs.ref }}`
+            - **RootFS**: `ext4` (512MB initial filesystem; manual tools `/usr/sbin/expand-rootfs` and `/usr/sbin/install-to-emmc`, never auto-expanded)
+            - **Pre-installed plugins**: `luci-app-openclash` only (stock LuCI + zh-cn + `dnsmasq-full` + bare-metal nftables/TUN kmods)
+            - **Pre-bundled core**: `/etc/openclash/core/clash_meta` (`mihomo` `linux-armv7`, enabled=${{ inputs.bundle_meta_core }})
+            - **Default LAN IP**: `${{ inputs.lan_ip }}` (Gateway/DNS: `${{ inputs.lan_gw }}`, DHCP disabled, LAN masq enabled)
+            - **Default root password**: Empty (set on first login)
+          files: |
+            out/immortalwrt-onecloud-emmc.burn.img.xz
+            out/immortalwrt-onecloud-emmc.img.gz
+            out/sha256sums.txt
+            out/config.txt

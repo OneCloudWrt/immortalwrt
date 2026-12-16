@@ -1,0 +1,214 @@
+#!/bin/sh
+# Install the currently running ImmortalWrt system (booted from USB / TF card)
+# into OneCloud's internal 8GB eMMC (/dev/mmcblk1), while preserving U-Boot.
+#
+# Usage:
+#   install-to-emmc [--yes] [--repartition]
+#
+# Options:
+#   --yes          Skip interactive confirmation prompt
+#   --repartition  Force recreating eMMC MBR partitions (108M-364M FAT32 boot, 364M-100% ext4 rootfs)
+#                  while backing up and restoring the first 4MiB U-Boot region
+
+set -eu
+
+EMMC_DEV="/dev/mmcblk1"
+EMMC_BOOT="${EMMC_DEV}p1"
+EMMC_ROOT="${EMMC_DEV}p2"
+
+AUTO_YES=0
+FORCE_REPART=0
+
+for arg in "$@"; do
+    case "$arg" in
+        -y|--yes)
+            AUTO_YES=1
+            ;;
+        --repartition)
+            FORCE_REPART=1
+            ;;
+        -h|--help)
+            sed -n '2,12p' "$0"
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $arg" >&2
+            exit 1
+            ;;
+    esac
+done
+
+log() {
+    logger -t install-to-emmc "$*" 2>/dev/null || true
+    echo "[install-to-emmc] $*"
+}
+
+die() {
+    echo "[install-to-emmc] ERROR: $*" >&2
+    exit 1
+}
+
+[ "$(id -u)" -eq 0 ] || die "Must be run as root."
+
+for cmd in dd mkfs.fat mkfs.ext4 parted tar mount umount sync; do
+    command -v "$cmd" >/dev/null 2>&1 || die "Required command not found: $cmd"
+done
+
+# Detect current root & boot partitions
+ROOT_DEV="$(sed -n 's/.*root=\([^ ]*\).*/\1/p' /proc/cmdline | head -n 1)"
+if [ -z "$ROOT_DEV" ] || [ ! -b "$ROOT_DEV" ]; then
+    ROOT_DEV="$(awk '$2 == "/" && $1 ~ /^\/dev\// {print $1; exit}' /proc/mounts)"
+fi
+[ -n "$ROOT_DEV" ] && [ -b "$ROOT_DEV" ] || die "Unable to detect current root block device."
+
+case "$ROOT_DEV" in
+    /dev/mmcblk1p*)
+        die "Already running from internal eMMC (${ROOT_DEV}). Boot from USB or TF card first."
+        ;;
+    /dev/sd[a-z][0-9]*)
+        SRC_DISK="$(echo "$ROOT_DEV" | sed -E 's/[0-9]+$//')"
+        SRC_BOOT="${SRC_DISK}1"
+        ;;
+    /dev/mmcblk0p[0-9]*)
+        SRC_DISK="/dev/mmcblk0"
+        SRC_BOOT="/dev/mmcblk0p1"
+        ;;
+    *)
+        die "Unsupported boot root device: ${ROOT_DEV}"
+        ;;
+esac
+
+[ -b "$SRC_BOOT" ] || die "Source boot partition not found: ${SRC_BOOT}"
+[ -b "$EMMC_DEV" ] || die "Internal eMMC device not found: ${EMMC_DEV}"
+
+# Decide whether we can safely reuse existing eMMC partitions (e.g. from hzyitc/u-boot eMMC.burn.img)
+NEED_REPART="$FORCE_REPART"
+if [ "$NEED_REPART" -eq 0 ]; then
+    if [ ! -b "$EMMC_BOOT" ] || [ ! -b "$EMMC_ROOT" ]; then
+        NEED_REPART=1
+    else
+        P1_SECTORS="$(cat "/sys/class/block/mmcblk1/mmcblk1p1/size" 2>/dev/null || echo 0)"
+        P2_SECTORS="$(cat "/sys/class/block/mmcblk1/mmcblk1p2/size" 2>/dev/null || echo 0)"
+        # Require p1 >= 64MiB (131072 sectors) and p2 >= 1GiB (2097152 sectors)
+        if [ "$P1_SECTORS" -lt 131072 ] || [ "$P2_SECTORS" -lt 2097152 ]; then
+            NEED_REPART=1
+        fi
+    fi
+fi
+
+echo "============================================================"
+echo " OneCloud ImmortalWrt -> Internal eMMC Installer"
+echo "============================================================"
+echo " Source boot   : ${SRC_BOOT}"
+echo " Source rootfs : ${ROOT_DEV} (live running system)"
+echo " Target eMMC   : ${EMMC_DEV} (${EMMC_BOOT} + ${EMMC_ROOT})"
+if [ "$NEED_REPART" -eq 1 ]; then
+    echo " Partitioning  : Recreate MBR (108M-364M boot, 364M-100% rootfs, preserving U-Boot)"
+else
+    echo " Partitioning  : Reuse existing eMMC partitions (U-Boot & MBR untouched)"
+fi
+echo ""
+echo " WARNING: ALL DATA ON ${EMMC_DEV} WILL BE ERASED!"
+echo "============================================================"
+
+if [ "$AUTO_YES" -ne 1 ]; then
+    printf "Type 'yes' to continue: "
+    read -r CONFIRM
+    [ "$CONFIRM" = "yes" ] || { echo "Aborted."; exit 0; }
+fi
+
+WORK_DIR="/tmp/install-to-emmc.$$"
+SRC_BOOT_MNT="${WORK_DIR}/src-boot"
+DST_BOOT_MNT="${WORK_DIR}/dst-boot"
+SRC_ROOT_MNT="${WORK_DIR}/src-root"
+DST_ROOT_MNT="${WORK_DIR}/dst-root"
+UBOOT_BAK="${WORK_DIR}/uboot-4m.bin"
+
+cleanup() {
+    set +e
+    umount "$DST_ROOT_MNT" 2>/dev/null
+    umount "$SRC_ROOT_MNT" 2>/dev/null
+    umount "$DST_BOOT_MNT" 2>/dev/null
+    umount "$SRC_BOOT_MNT" 2>/dev/null
+    rm -rf "$WORK_DIR"
+    set -e
+}
+trap cleanup EXIT
+
+mkdir -p "$SRC_BOOT_MNT" "$DST_BOOT_MNT" "$SRC_ROOT_MNT" "$DST_ROOT_MNT"
+
+# Unmount any mounted eMMC partitions
+for mnt in $(awk -v dev="$EMMC_DEV" '$1 ~ ("^" dev) {print $2}' /proc/mounts); do
+    log "Unmounting ${mnt}..."
+    umount -f "$mnt" || die "Failed to unmount ${mnt}"
+done
+
+if [ "$NEED_REPART" -eq 1 ]; then
+    log "Backing up first 4MiB (U-Boot bootloader) from ${EMMC_DEV}..."
+    dd if="$EMMC_DEV" of="$UBOOT_BAK" bs=1M count=4 conv=fsync status=none
+
+    log "Creating MBR partition table on ${EMMC_DEV}..."
+    parted -s "$EMMC_DEV" mklabel msdos
+    parted -s "$EMMC_DEV" mkpart primary fat32 108MiB 364MiB
+    parted -s "$EMMC_DEV" mkpart primary ext4 364MiB 100%
+
+    log "Restoring U-Boot bootloader (preserving new MBR partition table at bytes 446..511)..."
+    dd if="$UBOOT_BAK" of="$EMMC_DEV" bs=1 count=446 conv=fsync,notrunc status=none
+    dd if="$UBOOT_BAK" of="$EMMC_DEV" bs=512 skip=1 seek=1 conv=fsync,notrunc status=none
+    sync
+
+    if command -v partx >/dev/null 2>&1; then
+        partx -u "$EMMC_DEV" 2>/dev/null || true
+    fi
+    sleep 2
+fi
+
+[ -b "$EMMC_BOOT" ] && [ -b "$EMMC_ROOT" ] || die "Target partitions ${EMMC_BOOT}/${EMMC_ROOT} not available."
+
+log "Formatting boot partition ${EMMC_BOOT} (FAT32)..."
+mkfs.fat -F 32 -n BOOT "$EMMC_BOOT"
+
+log "Copying boot files from ${SRC_BOOT} to ${EMMC_BOOT}..."
+mount -o ro "$SRC_BOOT" "$SRC_BOOT_MNT"
+mount -o rw "$EMMC_BOOT" "$DST_BOOT_MNT"
+
+for f in boot.scr uImage dtb; do
+    [ -f "${SRC_BOOT_MNT}/${f}" ] || die "Missing required boot file ${f} on ${SRC_BOOT}"
+    cp -a "${SRC_BOOT_MNT}/${f}" "${DST_BOOT_MNT}/${f}"
+done
+sync
+umount "$DST_BOOT_MNT"
+umount "$SRC_BOOT_MNT"
+
+log "Formatting rootfs partition ${EMMC_ROOT} (ext4, full capacity)..."
+mkfs.ext4 -F -q -L rootfs -m 0 "$EMMC_ROOT"
+
+log "Cloning live rootfs to ${EMMC_ROOT} (this may take 1-2 minutes)..."
+mount -o bind,ro / "$SRC_ROOT_MNT"
+mount -o rw "$EMMC_ROOT" "$DST_ROOT_MNT"
+
+(cd "$SRC_ROOT_MNT" && tar -cf - .) | (cd "$DST_ROOT_MNT" && tar -xpf -)
+
+# Ensure essential mountpoint directories exist on target rootfs
+mkdir -p \
+    "${DST_ROOT_MNT}/dev" \
+    "${DST_ROOT_MNT}/proc" \
+    "${DST_ROOT_MNT}/sys" \
+    "${DST_ROOT_MNT}/tmp" \
+    "${DST_ROOT_MNT}/mnt" \
+    "${DST_ROOT_MNT}/run" \
+    "${DST_ROOT_MNT}/overlay" \
+    "${DST_ROOT_MNT}/rom"
+chmod 1777 "${DST_ROOT_MNT}/tmp"
+
+sync
+umount "$DST_ROOT_MNT"
+umount "$SRC_ROOT_MNT"
+sync
+
+log "Installation to internal eMMC (${EMMC_DEV}) completed successfully!"
+echo ""
+echo "Next steps:"
+echo "  1. Run 'poweroff' and wait for the device to shut down."
+echo "  2. Unplug the USB drive / TF card."
+echo "  3. Power on OneCloud to boot directly from internal eMMC."
