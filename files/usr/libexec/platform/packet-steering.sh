@@ -18,9 +18,9 @@ if [ "$mode" = "0" ]; then
 	exit 0
 fi
 
-flows="$(uci -q get network.@globals[0].steering_flows 2>/dev/null || true)"
+flows=$(uci -q get 'network.@globals[0].steering_flows')
 case "$flows" in
-	''|*[!0-9]*|0) flows=4096 ;;
+	''|*[!0-9]*) flows=0 ;;
 esac
 [ -w "$rxq/rps_cpus" ] && echo 6 > "$rxq/rps_cpus"
 [ -w "$rxq/rps_flow_cnt" ] && echo "$flows" > "$rxq/rps_flow_cnt"

@@ -6,7 +6,6 @@ LAN_IP=${LAN_IP:-192.168.1.250}
 LAN_GW=${LAN_GW:-192.168.1.1}
 [[ ! -e out ]] || { echo 'Move the previous out/ before building.'; exit 1; }
 tag=$IMMORTAL_TAG-${REVISION:-local}
-if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
 prepare() {
     git clone --depth 1 --branch "$IMMORTAL_TAG" https://github.com/immortalwrt/immortalwrt.git openwrt
     [[ $(git -C openwrt rev-parse HEAD) == "$IMMORTAL_COMMIT" ]]
@@ -27,7 +26,7 @@ prepare() {
         git -C feeds/luci apply "$OLDPWD"/patches/luci/*.patch
         ./scripts/feeds install -a
         # feeds refreshes any existing .config before package symbols are available.
-        cp onecloud.config .config
+        cp ../config/onecloud.config .config
         make defconfig
         grep -Fx "LINUX_VERSION-6.12 = .${KERNEL_VERSION##*.}" target/linux/generic/kernel-6.12
         required=(TARGET_amlogic_meson8b_DEVICE_thunder-onecloud TARGET_ROOTFS_EXT4FS
@@ -50,6 +49,7 @@ case ${1:-all} in
     all) prepare ;;
     *) echo "Usage: scripts/build.sh [prepare|compile|all]" >&2; exit 2 ;;
 esac
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
 (
     cd openwrt
     make download -j"$(nproc)"
@@ -58,9 +58,9 @@ esac
 bin=openwrt/bin/targets/amlogic/meson8b
 scripts/pack-emmc-burn.sh "$bin" out
 cp "$bin"/*.manifest out/manifest.txt
-grep '^autocore ' out/manifest.txt
-grep '^kmod-tcp-bbr ' out/manifest.txt
-grep '^luci-app-openclash ' out/manifest.txt
+for package in autocore kmod-tcp-bbr luci-app-openclash; do
+    grep "^$package " out/manifest.txt
+done
 cp openwrt/.config out/config.txt
 (cd openwrt && ./scripts/diffconfig.sh) > out/diffconfig.txt
 cp openwrt/feeds.conf.default out/feeds.txt

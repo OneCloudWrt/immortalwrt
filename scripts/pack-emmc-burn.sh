@@ -69,8 +69,10 @@ img2simg "$boot" "$WORK_DIR/burn/boot.simg"
 img2simg "$root" "$WORK_DIR/burn/rootfs.simg"
 
 echo "Generating SHA1 verification files..."
-echo -n "sha1sum $(sha1sum "${WORK_DIR}/burn/boot.simg" | awk '{print $1}')" > "${WORK_DIR}/burn/boot.VERIFY"
-echo -n "sha1sum $(sha1sum "${WORK_DIR}/burn/rootfs.simg" | awk '{print $1}')" > "${WORK_DIR}/burn/rootfs.VERIFY"
+for part in boot rootfs; do
+    digest=$(sha1sum "$WORK_DIR/burn/$part.simg")
+    printf 'sha1sum %s' "${digest%% *}" > "$WORK_DIR/burn/$part.VERIFY"
+done
 
 # IMPORTANT: APPEND (>>) to preserve U-Boot / DDR / resource commands unpacked from uboot.img
 cat <<'EOF' >> "${WORK_DIR}/burn/commands.txt"

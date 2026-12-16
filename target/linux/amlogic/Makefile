@@ -18,10 +18,6 @@ endef
 
 include $(INCLUDE_DIR)/target.mk
 
-DEFAULT_PACKAGES += \
-	e2fsprogs \
-	resize2fs
-
 KERNELNAME:=Image dtbs
 
 $(eval $(call BuildTarget))

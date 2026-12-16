@@ -19,6 +19,8 @@
   sysctl files for kernel parameters, and the platform hook for packet steering.
 - `target/linux/amlogic/` contains the board definition, kernel configuration,
   kernel patches and image layout. Keep schedutil as the default governor.
+- Preserve upstream LuCI pages, themes, layouts and interactions. Leave
+  dashboard selection to OpenClash and the user.
 - Prefer upstream configuration options. Keep necessary patches small,
   document their purpose, and update `scripts/check-patches.sh` alongside them.
 - Edit the source tree. Treat `openwrt/`, `out/` and `work/` as local build

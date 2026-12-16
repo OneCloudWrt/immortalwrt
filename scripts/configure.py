@@ -12,13 +12,11 @@ def configure(tree, lan_ip, gateway):
                        addr.is_loopback or addr.is_reserved or addr.is_unspecified
                        for addr in (ip, gw)):
         raise ValueError("LAN IP and gateway must be distinct unicast hosts in one /24")
-    config = Path("config/onecloud.config").read_text()
     shutil.copytree("target/linux/amlogic", tree / "target/linux/amlogic")
     shutil.copytree("files", tree / "files", dirs_exist_ok=True)
     init = tree / "files/etc/uci-defaults/99-onecloud-init"
     init.write_text(init.read_text().replace("__LAN_IP__", str(ip))
                     .replace("__LAN_GW__", str(gw)))
-    (tree / "onecloud.config").write_text(config)
 
 
 if __name__ == "__main__":
