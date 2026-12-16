@@ -22,7 +22,7 @@ def configure(tree, profile, lan_ip, gateway):
     init = tree / "files/etc/uci-defaults/99-onecloud-init"
     init.write_text(init.read_text().replace("__LAN_IP__", str(ip))
                     .replace("__LAN_GW__", str(gw)))
-    (tree / ".config").write_text(config)
+    (tree / "onecloud.config").write_text(config)
 
 
 if __name__ == "__main__":

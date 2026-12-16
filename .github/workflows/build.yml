@@ -39,6 +39,11 @@ jobs:
     timeout-minutes: 360
     outputs:
       tag: ${{ steps.firmware.outputs.tag }}
+    env:
+      PROFILE: ${{ inputs.profile }}
+      LAN_IP: ${{ inputs.lan_ip }}
+      LAN_GW: ${{ inputs.lan_gw }}
+      BUNDLE_CORE: ${{ inputs.bundle_meta_core }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -49,13 +54,11 @@ jobs:
         with:
           path: ~/.cache/onecloud-dl
           key: dl-${{ runner.os }}-${{ hashFiles('config/*') }}
-      - id: firmware
-        env:
-          PROFILE: ${{ inputs.profile }}
-          LAN_IP: ${{ inputs.lan_ip }}
-          LAN_GW: ${{ inputs.lan_gw }}
-          BUNDLE_CORE: ${{ inputs.bundle_meta_core }}
-        run: scripts/build.sh
+      - name: Install feeds and check firmware configuration
+        run: scripts/build.sh prepare
+      - name: Compile and package firmware
+        id: firmware
+        run: scripts/build.sh compile
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: firmware

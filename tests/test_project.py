@@ -19,12 +19,57 @@ class ProjectTests(unittest.TestCase):
         for name in ("lite", "openclash"):
             tree = self.tmp / name
             configure(tree, name, "10.0.0.5", "10.0.0.1")
-            config = (tree / ".config").read_text()
+            self.assertFalse((tree / ".config").exists())
+            config = (tree / "onecloud.config").read_text()
             self.assertIn("CONFIG_PACKAGE_bash=y", config)
             self.assertEqual("CONFIG_PACKAGE_luci-app-openclash=y" in config, name == "openclash")
             init = (tree / "files/etc/uci-defaults/99-onecloud-init").read_text()
             self.assertNotIn("__LAN_", init)
             self.assertIn("10.0.0.5", init)
+
+    def test_config_after_feeds(self):
+        for case in ("lite", "openclash", "missing"):
+            cwd = self.tmp / case
+            cwd.mkdir()
+            for item in ("scripts", "config", "files", "target"):
+                (cwd / item).symlink_to(Path(item).resolve())
+            tools = cwd / "bin"
+            tools.mkdir()
+            tree = cwd / "openwrt"
+            (tree / "scripts").mkdir(parents=True)
+            (tree / "target/linux/generic").mkdir(parents=True)
+            stubs = {
+                tools / "git": """
+. config/versions.env
+if [ "$1" = clone ]; then
+    echo "LINUX_VERSION-6.12 = .${KERNEL_VERSION##*.}" > openwrt/target/linux/generic/kernel-6.12
+else
+    echo "$IMMORTAL_COMMIT"
+fi
+""",
+                tree / "scripts/feeds": """
+test ! -e .config
+if [ "$1" = install ]; then echo stale > .config; fi
+""",
+                tools / "make": """
+test "$1" = defconfig
+cmp onecloud.config .config
+if [ "$CASE" = missing ]; then : > .config; fi
+""",
+            }
+            for path, body in stubs.items():
+                path.write_text("#!/bin/sh -e\n" + body)
+                path.chmod(0o755)
+            env = dict(PATH=f"{tools}:{os.environ['PATH']}", BUNDLE_CORE="false",
+                       PROFILE="lite" if case == "lite" else "openclash", CASE=case)
+            run = subprocess.run(["bash", "scripts/build.sh", "prepare"], cwd=cwd,
+                                 env=env, capture_output=True, text=True)
+            if case == "missing":
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn("CONFIG_PACKAGE_bash=y", run.stderr)
+                self.assertIn("CONFIG_PACKAGE_luci-app-openclash=y", run.stderr)
+            else:
+                self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_bad_inputs(self):
         for ip in ("10.0.0.1", "10.0.0.255", "10.0.0.0", "10.0.1.2", "$(false)", "bad"):

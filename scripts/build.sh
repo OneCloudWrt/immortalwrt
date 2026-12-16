@@ -11,35 +11,53 @@ if [[ $PROFILE == lite ]]; then BUNDLE_CORE=false; fi
 [[ ! -e out ]] || { echo 'Move the previous out/ before building.'; exit 1; }
 tag=$IMMORTAL_TAG-$REVISION-$PROFILE
 if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
-git clone --depth 1 --branch "$IMMORTAL_TAG" https://github.com/immortalwrt/immortalwrt.git openwrt
-[[ $(git -C openwrt rev-parse HEAD) == "$IMMORTAL_COMMIT" ]]
-if [[ ${GITHUB_ACTIONS:-} == true ]]; then
-    mkdir -p "$HOME/.cache/onecloud-dl"
-    ln -s "$HOME/.cache/onecloud-dl" openwrt/dl
-fi
-python3 scripts/configure.py openwrt "$PROFILE" "$LAN_IP" "$LAN_GW"
-if [[ $BUNDLE_CORE == true ]]; then
-    core=openwrt/files/etc/openclash/core
-    mkdir -p "$core"
-    curl -fLSs --retry 3 "https://github.com/MetaCubeX/mihomo/releases/download/$MIHOMO_VER/mihomo-linux-armv7-$MIHOMO_VER.gz" -o openwrt/meta.gz
-    echo "$MIHOMO_SHA256  openwrt/meta.gz" | sha256sum -c -
-    gzip -dc openwrt/meta.gz > "$core/clash_meta"
-    chmod 755 "$core/clash_meta"
-fi
+prepare() {
+    git clone --depth 1 --branch "$IMMORTAL_TAG" https://github.com/immortalwrt/immortalwrt.git openwrt
+    [[ $(git -C openwrt rev-parse HEAD) == "$IMMORTAL_COMMIT" ]]
+    if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+        mkdir -p "$HOME/.cache/onecloud-dl"
+        ln -s "$HOME/.cache/onecloud-dl" openwrt/dl
+    fi
+    python3 scripts/configure.py openwrt "$PROFILE" "$LAN_IP" "$LAN_GW"
+    if [[ $BUNDLE_CORE == true ]]; then
+        core=openwrt/files/etc/openclash/core
+        mkdir -p "$core"
+        curl -fLSs --retry 3 "https://github.com/MetaCubeX/mihomo/releases/download/$MIHOMO_VER/mihomo-linux-armv7-$MIHOMO_VER.gz" -o openwrt/meta.gz
+        echo "$MIHOMO_SHA256  openwrt/meta.gz" | sha256sum -c -
+        gzip -dc openwrt/meta.gz > "$core/clash_meta"
+        chmod 755 "$core/clash_meta"
+    fi
+    (
+        cd openwrt
+        ./scripts/feeds update -a
+        ./scripts/feeds install -a
+        # feeds refreshes any existing .config before package symbols are available.
+        cp onecloud.config .config
+        make defconfig
+        grep -Fx "LINUX_VERSION-6.12 = .${KERNEL_VERSION##*.}" target/linux/generic/kernel-6.12
+        required=(TARGET_amlogic_meson8b_DEVICE_thunder-onecloud TARGET_ROOTFS_EXT4FS
+                  PACKAGE_bash PACKAGE_dosfstools PACKAGE_resize2fs PACKAGE_parted PACKAGE_e2fsprogs)
+        if [[ $PROFILE == openclash ]]; then
+            required+=(PACKAGE_luci-app-openclash PACKAGE_dnsmasq-full PACKAGE_kmod-tun PACKAGE_kmod-nft-tproxy)
+        fi
+        missing=0
+        for key in "${required[@]}"; do
+            if ! grep -Fxq "CONFIG_$key=y" .config; then
+                echo "Missing after make defconfig ($PROFILE): CONFIG_$key=y" >&2
+                missing=1
+            fi
+        done
+        exit "$missing"
+    )
+}
+case ${1:-all} in
+    prepare) prepare; exit 0 ;;
+    compile) test -s openwrt/.config ;;
+    all) prepare ;;
+    *) echo "Usage: scripts/build.sh [prepare|compile|all]" >&2; exit 2 ;;
+esac
 (
     cd openwrt
-    ./scripts/feeds update -a
-    ./scripts/feeds install -a
-    make defconfig
-    grep -Fx "LINUX_VERSION-6.12 = .${KERNEL_VERSION##*.}" target/linux/generic/kernel-6.12
-    for key in TARGET_amlogic_meson8b_DEVICE_thunder-onecloud TARGET_ROOTFS_EXT4FS PACKAGE_bash PACKAGE_dosfstools PACKAGE_resize2fs PACKAGE_parted PACKAGE_e2fsprogs; do
-        grep -Fx "CONFIG_$key=y" .config
-    done
-    if [[ $PROFILE == openclash ]]; then
-        for pkg in luci-app-openclash dnsmasq-full kmod-tun kmod-nft-tproxy; do
-            grep -Fx "CONFIG_PACKAGE_$pkg=y" .config
-        done
-    fi
     make download -j"$(nproc)"
     make -j"$(nproc)" || make -j1 V=s
 )
