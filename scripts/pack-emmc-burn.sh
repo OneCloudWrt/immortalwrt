@@ -55,10 +55,10 @@ for item in boot.scr uImage dtb; do
     test -s "$WORK_DIR/$item"
 done
 e2fsck -fn "$root"
-for tool in /usr/sbin/install-to-emmc /usr/sbin/expand-rootfs /sbin/tempinfo; do
+for tool in /usr/sbin/install-to-emmc /usr/sbin/expand-rootfs /sbin/tempinfo /usr/libexec/platform/packet-steering.sh; do
     debugfs -R "stat $tool" "$root" | grep -Eq 'Mode: +0?755'
 done
-debugfs -R "cat /usr/share/rpcd/acl.d/luci-mod-status-autocore.json" "$root" | grep -F '"getTempInfo"'
+debugfs -R "cat /usr/share/rpcd/acl.d/luci-mod-status-autocore.json" "$root" | grep -F '"getTempInfo"' >/dev/null
 debugfs -R "cat /etc/uci-defaults/99-onecloud-init" "$root" > "$WORK_DIR/init"
 test -s "$WORK_DIR/init"
 if grep -q '__LAN_' "$WORK_DIR/init"; then exit 1; fi

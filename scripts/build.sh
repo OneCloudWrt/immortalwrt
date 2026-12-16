@@ -2,14 +2,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 set -euo pipefail
 . config/versions.env
-PROFILE=${PROFILE:-openclash}
 LAN_IP=${LAN_IP:-192.168.1.250}
 LAN_GW=${LAN_GW:-192.168.1.1}
 export BUNDLE_CORE=${BUNDLE_CORE:-true}
-if [[ $PROFILE == lite ]]; then BUNDLE_CORE=false; fi
 [[ $BUNDLE_CORE == true || $BUNDLE_CORE == false ]]
 [[ ! -e out ]] || { echo 'Move the previous out/ before building.'; exit 1; }
-tag=$IMMORTAL_TAG-$REVISION-$PROFILE
+tag=$IMMORTAL_TAG-$REVISION
 if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
 prepare() {
     git clone --depth 1 --branch "$IMMORTAL_TAG" https://github.com/immortalwrt/immortalwrt.git openwrt
@@ -19,7 +17,7 @@ prepare() {
         mkdir -p "$HOME/.cache/onecloud-dl"
         ln -s "$HOME/.cache/onecloud-dl" openwrt/dl
     fi
-    python3 scripts/configure.py openwrt "$PROFILE" "$LAN_IP" "$LAN_GW"
+    python3 scripts/configure.py openwrt "$LAN_IP" "$LAN_GW"
     if [[ $BUNDLE_CORE == true ]]; then
         core=openwrt/files/etc/openclash/core
         mkdir -p "$core"
@@ -37,14 +35,13 @@ prepare() {
         make defconfig
         grep -Fx "LINUX_VERSION-6.12 = .${KERNEL_VERSION##*.}" target/linux/generic/kernel-6.12
         required=(TARGET_amlogic_meson8b_DEVICE_thunder-onecloud TARGET_ROOTFS_EXT4FS
-                  PACKAGE_autocore PACKAGE_bash PACKAGE_dosfstools PACKAGE_resize2fs PACKAGE_parted PACKAGE_e2fsprogs)
-        if [[ $PROFILE == openclash ]]; then
-            required+=(PACKAGE_luci-app-openclash PACKAGE_dnsmasq-full PACKAGE_kmod-tun PACKAGE_kmod-nft-tproxy)
-        fi
+                  PACKAGE_autocore PACKAGE_bash PACKAGE_dosfstools PACKAGE_resize2fs
+                  PACKAGE_parted PACKAGE_e2fsprogs PACKAGE_kmod-tcp-bbr
+                  PACKAGE_luci-app-openclash PACKAGE_dnsmasq-full PACKAGE_kmod-tun PACKAGE_kmod-nft-tproxy)
         missing=0
         for key in "${required[@]}"; do
             if ! grep -Fxq "CONFIG_$key=y" .config; then
-                echo "Missing after make defconfig ($PROFILE): CONFIG_$key=y" >&2
+                echo "Missing after make defconfig: CONFIG_$key=y" >&2
                 missing=1
             fi
         done
@@ -66,11 +63,8 @@ bin=openwrt/bin/targets/amlogic/meson8b
 scripts/pack-emmc-burn.sh "$bin" out
 cp "$bin"/*.manifest out/manifest.txt
 grep '^autocore ' out/manifest.txt
-if [[ $PROFILE == openclash ]]; then
-    grep '^luci-app-openclash ' out/manifest.txt
-elif grep -q '^luci-app-openclash ' out/manifest.txt; then
-    exit 1
-fi
+grep '^kmod-tcp-bbr ' out/manifest.txt
+grep '^luci-app-openclash ' out/manifest.txt
 cp openwrt/.config out/config.txt
 (cd openwrt && ./scripts/diffconfig.sh) > out/diffconfig.txt
 cp openwrt/feeds.conf.default out/feeds.txt

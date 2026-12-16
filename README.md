@@ -1,25 +1,22 @@
 # OneCloud ImmortalWrt
 
-迅雷玩客云 WS1608（Amlogic S805，8 GB eMMC）专用的 ImmortalWrt 固件构建项目。提供中文 LuCI、单网口旁路由配置和手动磁盘工具，可选预装 OpenClash。
+迅雷玩客云 WS1608（Amlogic S805，8 GB eMMC）专用的 ImmortalWrt 固件构建项目。预装中文 LuCI、OpenClash、单网口旁路由优化及手动磁盘工具。
 
 [构建固件](../../actions/workflows/build.yml) · [查看发布](../../releases) · [刷机指南](docs/flashing.md) · [恢复与排障](docs/recovery.md) · [验证记录](docs/compatibility.md)
 
 > [!WARNING]
-> **实验阶段，完整编译和实机启动尚待验证。** 线刷、安装和重新分区可能清空 eMMC。先备份数据并准备恢复方案。首次启动请使用隔离网络，root 初始为空密码，登录后立即设置密码。
+> **实验阶段，完整编译和实机启动尚待验证。** 线刷、安装和重新分区可能清空 eMMC。先备份数据并准备恢复方案。首次启动请使用隔离网络，root 默认密码为 `password`，登录后及时修改密码。
 
-## 选择版本
+## 特性一览
 
-| 功能 | Lite | OpenClash（默认） |
-|---|---|---|
-| 中文 LuCI、静态 LAN、手动扩容和安装 | ✓ | ✓ |
-| OpenClash、dnsmasq-full、TProxy、TUN | 不额外预装 | ✓ |
-| mihomo ARMv7 | 不内置 | 默认内置，可取消 |
-
-基于 ImmortalWrt `v25.12.2` 和 Linux `6.12.103`，增加 OneCloud 设备树、内核补丁及启动脚本。用户空间目标架构为 `arm_cortex-a5_vfpv4`。安装 kmod 前还需核对内核 ABI，避免强制安装不匹配的软件包。
+- 基于 ImmortalWrt `v25.12.2` 和 Linux `6.12.103`（`arm_cortex-a5_vfpv4`），含 OneCloud 设备树、内核补丁、`autocore` 温度显示和 `schedutil` 默认调频。
+- 预装中文 LuCI、OpenClash（含 `dnsmasq-full`、TProxy、TUN，默认内置 `mihomo` ARMv7 核心，可在构建参数取消）及手动 eMMC 安装/扩容工具。
+- 内置单臂旁路由调优：TCP BBR + `fq_codel`、7.5 MB Socket 缓冲、关闭 ICMP Redirect、`eth0` RPS/RFS 分流至 CPU1-3。
+- 安装 kmod 前请核对内核 ABI，避免强制安装不匹配的软件包。
 
 ## 获取固件
 
-在自己的 Fork 开启 Actions，选择 **Build OneCloud ImmortalWrt eMMC Firmware → Run workflow**。选择版本、LAN 地址和网关。完成后下载该次运行的 **firmware** Artifact 并解压。维护者发布后也可以从 Releases 下载。
+在自己的 Fork 开启 Actions，选择 **Build OneCloud ImmortalWrt eMMC Firmware → Run workflow**，设置 LAN 地址、网关及是否内置 mihomo 核心。完成后下载 **firmware** Artifact 并解压，维护者发布后也可从 Releases 下载。
 
 | 使用场景 | 文件 |
 |---|---|
@@ -35,13 +32,14 @@
 | 设置 | 默认值 |
 |---|---|
 | 管理地址 | http://192.168.1.250 |
-| 账号 | `root`，初始无密码 |
-| 网关 / DNS | `192.168.1.1`，备用 DNS 为 `223.5.5.5` |
-| LAN | `eth0`，静态 IPv4，子网掩码 `255.255.255.0` |
-| DHCPv4、DHCPv6、RA、流卸载 | 关闭 |
-| LAN 地址伪装 | 开启 |
+| 账号 / 密码 | `root` / `password`（首次登录后建议修改） |
+| 网关 | `192.168.1.1` |
+| DNS | `223.5.5.5`、`119.29.29.29`（避免与主路由 DNS 形成环路） |
+| LAN | `eth0`（移除未用 `br-lan`），静态 IPv4，子网掩码 `255.255.255.0` |
+| DHCPv4、DHCPv6、RA、流卸载、FullCone | 关闭 |
+| 旁路由网络优化 | BBR + `fq_codel`、7.5 MB Socket 缓冲、关闭 ICMP Redirect、`eth0` RPS/RFS（CPU1-3）及 LAN 地址伪装 |
 
-自定义地址以 `build-info.json` 为准。直连时可将电脑临时设为同网段未占用地址，如 `192.168.1.10/24`。设好密码后再接入日常网络。OpenClash 版需自行导入配置，未内置核心时还需先安装核心。
+自定义地址以 `build-info.json` 为准。直连时可将电脑临时设为同网段未占用地址，如 `192.168.1.10/24`。修改默认密码后再接入日常网络。OpenClash 版需自行导入配置，未内置核心时还需先安装核心。
 
 ## 手动维护
 

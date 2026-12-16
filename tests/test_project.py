@@ -15,24 +15,30 @@ class ProjectTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
 
-    def test_profiles(self):
-        for name in ("lite", "openclash"):
-            tree = self.tmp / name
-            configure(tree, name, "10.0.0.5", "10.0.0.1")
-            self.assertFalse((tree / ".config").exists())
-            config = (tree / "onecloud.config").read_text()
-            self.assertIn("CONFIG_PACKAGE_bash=y", config)
-            self.assertEqual("CONFIG_PACKAGE_luci-app-openclash=y" in config, name == "openclash")
-            init = (tree / "files/etc/uci-defaults/99-onecloud-init").read_text()
-            self.assertNotIn("__LAN_", init)
-            self.assertIn("10.0.0.5", init)
-            self.assertIn("CONFIG_PACKAGE_autocore=y", config)
-            self.assertFalse((tree / "files/sbin/tempinfo").exists())
-            for acl in ("onecloud-temperature.json", "luci-mod-status-autocore.json"):
-                self.assertFalse((tree / "files/usr/share/rpcd/acl.d" / acl).exists())
+    def test_configure(self):
+        tree = self.tmp / "openwrt"
+        configure(tree, "10.0.0.5", "10.0.0.1")
+        self.assertFalse((tree / ".config").exists())
+        config = (tree / "onecloud.config").read_text()
+        for sym in ("CONFIG_PACKAGE_bash=y", "CONFIG_PACKAGE_autocore=y",
+                    "CONFIG_PACKAGE_kmod-tcp-bbr=y", "CONFIG_PACKAGE_luci-app-openclash=y"):
+            self.assertIn(sym, config)
+        init = (tree / "files/etc/uci-defaults/99-onecloud-init").read_text()
+        self.assertNotIn("__LAN_", init)
+        self.assertIn("10.0.0.5", init)
+        for rel in (
+            "files/etc/sysctl.d/99-onecloud.conf",
+            "files/usr/libexec/platform/packet-steering.sh",
+            "files/etc/uci-defaults/zz-onecloud-openclash",
+            "files/etc/openclash/custom/openclash_custom_sniffer.yaml",
+        ):
+            self.assertTrue((tree / rel).is_file())
+        self.assertFalse((tree / "files/sbin/tempinfo").exists())
+        for acl in ("onecloud-temperature.json", "luci-mod-status-autocore.json"):
+            self.assertFalse((tree / "files/usr/share/rpcd/acl.d" / acl).exists())
 
     def test_config_after_feeds(self):
-        for case in ("lite", "openclash", "missing"):
+        for case in ("ok", "missing"):
             cwd = self.tmp / case
             cwd.mkdir()
             for item in ("scripts", "config", "files", "target", "patches"):
@@ -68,26 +74,27 @@ if [ "$CASE" = missing ]; then : > .config; fi
             for path, body in stubs.items():
                 path.write_text("#!/bin/sh -e\n" + body)
                 path.chmod(0o755)
-            env = dict(PATH=f"{tools}:{os.environ['PATH']}", BUNDLE_CORE="false",
-                       PROFILE="lite" if case == "lite" else "openclash", CASE=case)
+            env = dict(PATH=f"{tools}:{os.environ['PATH']}", BUNDLE_CORE="false", CASE=case)
             run = subprocess.run(["bash", "scripts/build.sh", "prepare"], cwd=cwd,
                                  env=env, capture_output=True, text=True)
             if case == "missing":
                 self.assertNotEqual(run.returncode, 0)
                 self.assertIn("CONFIG_PACKAGE_bash=y", run.stderr)
                 self.assertIn("CONFIG_PACKAGE_autocore=y", run.stderr)
+                self.assertIn("CONFIG_PACKAGE_kmod-tcp-bbr=y", run.stderr)
                 self.assertIn("CONFIG_PACKAGE_luci-app-openclash=y", run.stderr)
             else:
                 self.assertEqual(run.returncode, 0, run.stderr)
                 init = (tree / "files/etc/uci-defaults/99-onecloud-init").read_text()
                 self.assertIn('network.lan.ipaddr=192.168.1.250"', init)
                 self.assertIn('network.lan.gateway=192.168.1.1"', init)
-                self.assertIn('network.lan.dns=192.168.1.1"', init)
+                self.assertIn('network.lan.dns=223.5.5.5"', init)
+                self.assertIn('network.lan.dns=119.29.29.29"', init)
 
     def test_bad_inputs(self):
         for ip in ("10.0.0.1", "10.0.0.255", "10.0.0.0", "10.0.1.2", "$(false)", "bad"):
             with self.assertRaises(ValueError):
-                configure(self.tmp, "lite", ip, "10.0.0.1")
+                configure(self.tmp, ip, "10.0.0.1")
         self.assertFalse((self.tmp / "files").exists())
 
     def test_reject_images(self):
@@ -108,17 +115,81 @@ echo "$*" >> "$LOG"
 case "$*" in
     '-q show firewall') echo "firewall.@zone[2].name='lan'" ;;
     '-q get firewall.@zone[2]') echo zone ;;
+    '-q show network') echo "network.@device[0].name='br-lan'" ;;
     'commit network') exit "$FAIL" ;;
 esac
 """)
         fake.chmod(0o755)
+        fake_passwd = self.tmp / "passwd"
+        fake_passwd.write_text("#!/bin/sh\necho \"passwd $*\" >> \"$PASS_LOG\"\ncat >> \"$PASS_LOG\"\n")
+        fake_passwd.chmod(0o755)
+        fake_sleep = self.tmp / "sleep"
+        fake_sleep.write_text("#!/bin/sh\nexit 0\n")
+        fake_sleep.chmod(0o755)
+        shadow = self.tmp / "shadow"
+        init_script = Path("files/etc/uci-defaults/99-onecloud-init").read_text().replace(
+            "/etc/shadow", str(shadow)
+        )
         log = self.tmp / "log"
+        pass_log = self.tmp / "pass.log"
         for fail in ("0", "1"):
-            result = subprocess.run(["sh", "files/etc/uci-defaults/99-onecloud-init"],
+            log.write_text("")
+            pass_log.write_text("")
+            shadow.write_text("root:::0:99999:7:::\n")
+            result = subprocess.run(["sh", "-c", init_script],
                                     env=dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin",
-                                             LOG=str(log), FAIL=fail))
+                                             LOG=str(log), PASS_LOG=str(pass_log), FAIL=fail))
             self.assertEqual(result.returncode, int(fail))
-            self.assertIn("firewall.@zone[2].masq=1", log.read_text())
+            recorded = log.read_text()
+            self.assertIn("delete network.@device[0]", recorded)
+            self.assertIn("set network.globals.packet_steering=1", recorded)
+            self.assertIn("set network.globals.steering_flows=4096", recorded)
+            self.assertIn("set firewall.@defaults[0].fullcone=0", recorded)
+            self.assertIn("set firewall.@zone[2].masq=1", recorded)
+            self.assertIn("set dhcp.@dnsmasq[0].cachesize=8000", recorded)
+            if fail == "0":
+                self.assertEqual(pass_log.read_text(), "passwd root\npassword\npassword\n")
+        pass_log.write_text("")
+        shadow.write_text("root:$5$salt$hash:0:99999:7:::\n")
+        result = subprocess.run(["sh", "-c", init_script],
+                                env=dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin",
+                                         LOG=str(log), PASS_LOG=str(pass_log), FAIL="0"))
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(pass_log.read_text(), "")
+
+    def test_packet_steering_and_openclash_defaults(self):
+        rxq = self.tmp / "sys/class/net/eth0/queues/rx-0"
+        rxq.mkdir(parents=True)
+        (rxq / "rps_cpus").write_text("1\n")
+        (rxq / "rps_flow_cnt").write_text("0\n")
+        fake_uci = self.tmp / "uci"
+        fake_uci.write_text("#!/bin/sh\nif [ \"$1\" = '-q' ] && [ \"$2\" = 'batch' ]; then cat >> \"$LOG\"; else echo 4096; fi\n")
+        fake_uci.chmod(0o755)
+        script = Path("files/usr/libexec/platform/packet-steering.sh").read_text().replace(
+            "/sys/class/net", str(self.tmp / "sys/class/net")
+        )
+        env = dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin", LOG=str(self.tmp / "oc.log"))
+        res = subprocess.run(["sh", "-c", script, "test", "1"], env=env, capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual((rxq / "rps_cpus").read_text().strip(), "e")
+        self.assertEqual((rxq / "rps_flow_cnt").read_text().strip(), "4096")
+        res = subprocess.run(["sh", "-c", script, "test", "0"], env=env, capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual((rxq / "rps_cpus").read_text().strip(), "0")
+        self.assertEqual((rxq / "rps_flow_cnt").read_text().strip(), "0")
+
+        oc_cfg = self.tmp / "openclash"
+        oc_cfg.touch()
+        oc_script = Path("files/etc/uci-defaults/zz-onecloud-openclash").read_text().replace(
+            "/etc/config/openclash", str(oc_cfg)
+        )
+        res = subprocess.run(["sh", "-c", oc_script], env=env, capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        oc_log = (self.tmp / "oc.log").read_text()
+        self.assertIn("set openclash.config.core_version='linux-armv7'", oc_log)
+        self.assertIn("set openclash.config.enable_redirect_dns='2'", oc_log)
+        self.assertIn("set openclash.config.enable_meta_sniffer='1'", oc_log)
+        self.assertIn("commit openclash", oc_log)
 
     def run_disk(self, name, *args, mounted=False, missing=False, command_fail="",
                  device_type="MMC", root_size="14754528",
