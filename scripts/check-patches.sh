@@ -15,7 +15,7 @@ for file in applications/luci-app-openclash/root/usr/share/openclash/openclash.s
 done
 git -C "$tree" apply --check "$PWD"/patches/luci/*.patch
 
-for file in drivers/pwm/pwm-meson.c drivers/mmc/core/mmc.c arch/arm/boot/dts/amlogic/Makefile; do
+for file in kernel/sched/cpufreq_schedutil.c drivers/pwm/pwm-meson.c drivers/mmc/core/mmc.c arch/arm/boot/dts/amlogic/Makefile; do
     mkdir -p "$tree/$(dirname "$file")"
     curl -fsSL --retry 3 --retry-all-errors "https://raw.githubusercontent.com/gregkh/linux/v$KERNEL_VERSION/$file" -o "$tree/$file"
 done

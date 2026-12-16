@@ -170,21 +170,43 @@ esac
         rxq.mkdir(parents=True)
         (rxq / "rps_cpus").write_text("1\n")
         (rxq / "rps_flow_cnt").write_text("0\n")
+        affinity = self.tmp / "proc/irq/42/smp_affinity_list"
+        affinity.parent.mkdir(parents=True)
+        affinity.write_text("0-3\n")
+        (self.tmp / "proc/interrupts").write_text(" 42: 10 0 0 0 GIC-0 40 Level eth0\n")
         fake_uci = self.tmp / "uci"
         fake_uci.write_text("#!/bin/sh\nif [ \"$1\" = '-q' ] && [ \"$2\" = 'batch' ]; then cat >> \"$LOG\"; else echo 4096; fi\n")
         fake_uci.chmod(0o755)
         script = Path("files/usr/libexec/platform/packet-steering.sh").read_text().replace(
             "/sys/class/net", str(self.tmp / "sys/class/net")
-        )
+        ).replace("/proc/", str(self.tmp / "proc") + "/")
         env = dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin", LOG=str(self.tmp / "oc.log"))
         res = subprocess.run(["sh", "-c", script, "test", "1"], env=env, capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual((rxq / "rps_cpus").read_text().strip(), "e")
+        self.assertEqual(affinity.read_text().strip(), "3")
+        self.assertEqual((rxq / "rps_cpus").read_text().strip(), "6")
         self.assertEqual((rxq / "rps_flow_cnt").read_text().strip(), "4096")
         res = subprocess.run(["sh", "-c", script, "test", "0"], env=env, capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual((rxq / "rps_cpus").read_text().strip(), "0")
         self.assertEqual((rxq / "rps_flow_cnt").read_text().strip(), "0")
+
+        self.assertEqual(affinity.read_text().strip(), "3")
+
+        # An interface reload may assign a different IRQ, or eth0 may not be up yet.
+        interrupts = self.tmp / "proc/interrupts"
+        interrupts.write_text(" 42: 0 0 0 0 GIC-0 41 Level eth0-phy\n")
+        affinity.write_text("0-3\n")
+        subprocess.run(["sh", "-c", script, "test", "1"], env=env, check=True)
+        self.assertEqual(affinity.read_text().strip(), "0-3")
+        self.assertEqual((rxq / "rps_cpus").read_text().strip(), "6")
+        new_irq = self.tmp / "proc/irq/51/smp_affinity_list"
+        new_irq.parent.mkdir(parents=True)
+        new_irq.write_text("0-3\n")
+        interrupts.write_text(interrupts.read_text() + " 51: 0 1 2 3 GIC-0 40 Level eth0\n")
+        subprocess.run(["sh", "-c", script, "test", "1"], env=env, check=True)
+        self.assertEqual(new_irq.read_text().strip(), "3")
+        self.assertEqual(affinity.read_text().strip(), "0-3")
 
         oc_cfg = self.tmp / "openclash"
         oc_cfg.touch()

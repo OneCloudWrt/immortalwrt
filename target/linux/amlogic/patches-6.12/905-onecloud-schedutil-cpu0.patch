@@ -1,0 +1,21 @@
+--- a/kernel/sched/cpufreq_schedutil.c
++++ b/kernel/sched/cpufreq_schedutil.c
+@@ -6,4 +6,6 @@
+  * Author: Rafael J. Wysocki <rafael.j.wysocki@intel.com>
+  */
++
++#include <linux/of.h>
+ 
+ #define IOWAIT_BOOST_MIN	(SCHED_CAPACITY_SCALE / 8)
+@@ -715,5 +717,10 @@
+ 
+ 	sg_policy->thread = thread;
+-	kthread_bind_mask(thread, policy->related_cpus);
++	/* Keep the OneCloud governor worker away from eth0 IRQ and RPS. */
++	if (of_machine_is_compatible("thunder,onecloud") &&
++	    cpu_online(0) && cpumask_test_cpu(0, policy->related_cpus))
++		kthread_bind(thread, 0);
++	else
++		kthread_bind_mask(thread, policy->related_cpus);
+ 	init_irq_work(&sg_policy->irq_work, sugov_irq_work);
+ 	mutex_init(&sg_policy->work_lock);

@@ -16,7 +16,9 @@ IP 与网关必须是同一 /24 下不同的主机地址。每次构建使用新
 ## 配置和输出
 
 - `config/onecloud.config` 为唯一固件配置（含中文 LuCI、`autocore`、`kmod-tcp-bbr`、OpenClash 及磁盘工具）。官方 `autocore` 的 `/sbin/cpuinfo` 读取 `thermal_zone0`，LuCI 通过 `getCPUInfo` 在“架构”栏显示温度。
-- 内置旁路由网络调优：`files/etc/sysctl.d/99-onecloud.conf`（关闭单臂 IPv4 ICMP Redirect、BBR + `fq_codel`、7.5 MB Socket 缓冲）、`files/usr/libexec/platform/packet-steering.sh`（将 `eth0` RPS/RFS 分配至 CPU1-3，保留 CPU0 处理 `eth0` IRQ），以及 `99-onecloud-init` 关闭 FullCone 并开启标准 LAN 地址伪装。
+- 单网口旁路由默认关闭 IPv4 ICMP Redirect 和 FullCone，启用 LAN 地址伪装、BBR 和 `fq_codel`。Socket 缓冲上限为 7.5 MB。
+- 玩客云使用四核共享的 `schedutil` 调频策略。内核补丁 905 将调频工作线程固定到 CPU0。若 CPU0 不在线或不属于该策略，则保留内核原有分配。
+- 网络启动或重载时，`files/usr/libexec/platform/packet-steering.sh` 按 `eth0` 查找中断号并将中断绑定到 CPU3。RPS 默认使用 CPU1 和 CPU2（掩码 `6`）。关闭数据包分流只关闭 RPS/RFS，保留中断绑定。OpenClash 仍可使用全部核心，GRO 和 GSO 沿用驱动默认值。
 - `files/etc/uci-defaults/zz-onecloud-openclash` 与 `openclash_custom_sniffer.yaml` 预置 ARMv7 Meta 核心参数、防火墙直转 DNS（`enable_redirect_dns=2`）、Meta Sniffer 与 Geo/CHNRoute 自动更新（默认 Redir-Host，首次订阅由 `patches/luci/001-start-first-subscription.patch` 启用服务并复用上游重启逻辑）。
 - `config/versions.env` 记录上游 Tag、commit、内核版本及外部二进制 SHA256。升级时核对下载来源和哈希，检查 feeds 与内核补丁。首次记录的哈希基于实际下载文件。
 - `scripts/check-patches.sh` 对照锁定的 ImmortalWrt、其 feeds 指定的 LuCI 和对应 Linux 源码检查补丁。完整编译仍需验证 ImmortalWrt 通用补丁叠加后的结果。
