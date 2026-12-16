@@ -1,38 +1,36 @@
 #!/bin/sh
-# Minimal first-boot initialization for bare-metal OneCloud side-router usage.
-# Runs once on first boot and is automatically removed by ImmortalWrt.
+# SPDX-License-Identifier: GPL-2.0-only
+# uci-defaults is sourced by the boot service. Propagate errors for retries.
+zone=$(uci -q show firewall | sed -n "s/^firewall\.\([^.=]*\)\.name='lan'$/\1/p")
+[ -n "$zone" ] && [ "$(uci -q get "firewall.$zone")" = zone ] || exit 1
 
-uci -q batch <<EOF
-set system.@system[0].hostname='OneCloud'
-set system.@system[0].timezone='CST-8'
-set system.@system[0].zonename='Asia/Shanghai'
+uci set "system.@system[0].hostname=OneCloud" || exit 1
+uci set "system.@system[0].timezone=CST-8" || exit 1
+uci set "system.@system[0].zonename=Asia/Shanghai" || exit 1
 
-set network.lan.device='eth0'
-set network.lan.proto='static'
-set network.lan.ipaddr='__LAN_IP__'
-set network.lan.netmask='255.255.255.0'
-set network.lan.gateway='__LAN_GW__'
-delete network.lan.ip6assign
-delete network.lan.dns
-add_list network.lan.dns='__LAN_GW__'
-add_list network.lan.dns='223.5.5.5'
+uci set "network.lan.device=eth0" || exit 1
+uci set "network.lan.proto=static" || exit 1
+uci set "network.lan.ipaddr=__LAN_IP__" || exit 1
+uci set "network.lan.netmask=255.255.255.0" || exit 1
+uci set "network.lan.gateway=__LAN_GW__" || exit 1
+if uci -q get network.lan.ip6assign >/dev/null; then uci delete network.lan.ip6assign || exit 1; fi
+if uci -q get network.lan.dns >/dev/null; then uci delete network.lan.dns || exit 1; fi
+uci add_list "network.lan.dns=__LAN_GW__" || exit 1
+uci add_list "network.lan.dns=223.5.5.5" || exit 1
 
-set dhcp.lan.ignore='1'
-set dhcp.lan.dhcpv4='disabled'
-set dhcp.lan.dhcpv6='disabled'
-set dhcp.lan.ra='disabled'
-set dhcp.lan.ndp='disabled'
+uci set "dhcp.lan.ignore=1" || exit 1
+uci set "dhcp.lan.dhcpv4=disabled" || exit 1
+uci set "dhcp.lan.dhcpv6=disabled" || exit 1
+uci set "dhcp.lan.ra=disabled" || exit 1
+uci set "dhcp.lan.ndp=disabled" || exit 1
 
 # Keep flow offloading disabled for OpenClash TProxy / Fake-IP compatibility
-set firewall.@defaults[0].flow_offloading='0'
-set firewall.@defaults[0].flow_offloading_hw='0'
-set firewall.@zone[0].masq='1'
-set firewall.@zone[0].mtu_fix='1'
-EOF
+uci set "firewall.@defaults[0].flow_offloading=0" || exit 1
+uci set "firewall.@defaults[0].flow_offloading_hw=0" || exit 1
+uci set "firewall.$zone.masq=1" || exit 1
+uci set "firewall.$zone.mtu_fix=1" || exit 1
 
-uci commit system
-uci commit network
-uci commit dhcp
-uci commit firewall
-
+for package in system network dhcp firewall; do
+    uci commit "$package" || exit 1
+done
 exit 0

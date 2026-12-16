@@ -1,0 +1,31 @@
+name: Draft release
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  draft:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: firmware
+          path: out
+      - working-directory: out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          sha256sum -c sha256sums.txt
+          [[ $TAG =~ ^v[0-9.]+-r[0-9]+-(lite|openclash)$ ]]
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo 'Release exists. Bump REVISION in config/versions.env.'
+            exit 1
+          fi
+          gh release create "$TAG" ./* --draft --target "$GITHUB_SHA" \
+            --title "OneCloud $TAG" --notes "WS1608 · Check sha256sums.txt before flashing. Empty root password. Isolate the device on first boot. Flashing erases data. See README and build-info.json for LAN and build settings."

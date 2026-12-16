@@ -14,7 +14,7 @@ endef
 
 define Build/emmc-common
 	$(RM) -f $@.boot
-	mkfs.fat -C $@.boot $(FAT32_BLOCKS)
+	mkfs.fat -F 32 -C $@.boot $(FAT32_BLOCKS)
 
 	mcopy -i $@.boot $(KDIR)/boot.scr ::boot.scr
 	mcopy -i $@.boot $(IMAGE_KERNEL) ::uImage

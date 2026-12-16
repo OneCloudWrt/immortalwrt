@@ -1,0 +1,30 @@
+name: 刷机或启动失败
+description: 反馈 WS1608 刷写和启动异常
+body:
+  - type: markdown
+    attributes:
+      value: 请先移除密码、订阅、设备 CID 和其他敏感信息。
+  - type: textarea
+    id: field-0
+    attributes:
+      label: 主板与引导版本、启动介质
+    validations:
+      required: true
+  - type: textarea
+    id: field-1
+    attributes:
+      label: 固件标签、文件名和 SHA256
+    validations:
+      required: true
+  - type: textarea
+    id: field-2
+    attributes:
+      label: 操作步骤与失败位置
+    validations:
+      required: true
+  - type: textarea
+    id: field-3
+    attributes:
+      label: 脱敏串口或烧录日志
+    validations:
+      required: false

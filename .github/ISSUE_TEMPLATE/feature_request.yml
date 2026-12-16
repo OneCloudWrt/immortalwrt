@@ -1,0 +1,18 @@
+name: 功能建议
+description: 提出适用于精简固件的改进
+body:
+  - type: markdown
+    attributes:
+      value: 请先移除密码、订阅、设备 CID 和其他敏感信息。
+  - type: textarea
+    id: field-0
+    attributes:
+      label: 使用场景和当前限制
+    validations:
+      required: true
+  - type: textarea
+    id: field-1
+    attributes:
+      label: 建议方案及对体积和兼容性的影响
+    validations:
+      required: true

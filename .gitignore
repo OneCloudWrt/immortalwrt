@@ -5,3 +5,5 @@ work/
 *.img.gz
 *.img.xz
 .DS_Store
+
+__pycache__/

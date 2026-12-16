@@ -1,0 +1,155 @@
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.configure import configure
+
+
+class ProjectTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+
+    def test_profiles(self):
+        for name in ("lite", "openclash"):
+            tree = self.tmp / name
+            configure(tree, name, "10.0.0.5", "10.0.0.1")
+            config = (tree / ".config").read_text()
+            self.assertIn("CONFIG_PACKAGE_bash=y", config)
+            self.assertEqual("CONFIG_PACKAGE_luci-app-openclash=y" in config, name == "openclash")
+            init = (tree / "files/etc/uci-defaults/99-onecloud-init").read_text()
+            self.assertNotIn("__LAN_", init)
+            self.assertIn("10.0.0.5", init)
+
+    def test_bad_inputs(self):
+        for ip in ("10.0.0.1", "10.0.0.255", "10.0.0.0", "10.0.1.2", "$(false)", "bad"):
+            with self.assertRaises(ValueError):
+                configure(self.tmp, "lite", ip, "10.0.0.1")
+        self.assertFalse((self.tmp / "files").exists())
+
+    def test_reject_images(self):
+        path = self.tmp / "image"
+        raw = bytearray(512)
+        for sig, kind in [(0, 12), (0xaa55, 11), (0xaa55, 12)]:
+            struct.pack_into("<H", raw, 510, sig)
+            struct.pack_into("<4xB3xII", raw, 446, kind, 8192, 131072)
+            path.write_bytes(raw)
+            result = subprocess.run(["python3", "scripts/split-image.py", path, self.tmp],
+                                    capture_output=True)
+            self.assertIn(b"ValueError", result.stderr)
+
+    def test_init(self):
+        fake = self.tmp / "uci"
+        fake.write_text("""#!/bin/sh
+echo "$*" >> "$LOG"
+case "$*" in
+    '-q show firewall') echo "firewall.@zone[2].name='lan'" ;;
+    '-q get firewall.@zone[2]') echo zone ;;
+    'commit network') exit "$FAIL" ;;
+esac
+""")
+        fake.chmod(0o755)
+        log = self.tmp / "log"
+        for fail in ("0", "1"):
+            result = subprocess.run(["sh", "files/etc/uci-defaults/99-onecloud-init"],
+                                    env=dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin",
+                                             LOG=str(log), FAIL=fail))
+            self.assertEqual(result.returncode, int(fail))
+            self.assertIn("firewall.@zone[2].masq=1", log.read_text())
+
+    def run_disk(self, name, *args, mounted=False, missing=False, command_fail="",
+                 device_type="MMC", root_size="14754528"):
+        # Only mocked commands are on PATH. Never open real block devices.
+        tools = self.tmp / "bin"
+        tools.mkdir(exist_ok=True)
+        for tool in ("awk", "cat", "ls", "wc", "rmdir", "mkdir", "mktemp", "readlink"):
+            path = tools / tool
+            if not path.exists():
+                path.symlink_to(shutil.which(tool))
+        sys = self.tmp / "sys/class/block/mmcblk1"
+        for f, val in {"device/cid": "abc", "device/type": device_type, "dev": "179:32",
+                       "ro": "0", "size": "15500000", "mmcblk1p1/start": "221184",
+                       "mmcblk1p1/size": "524288", "mmcblk1p2/start": "745472",
+                       "mmcblk1p2/size": root_size}.items():
+            (sys / f).parent.mkdir(parents=True, exist_ok=True)
+            (sys / f).write_text(val)
+        (sys / "holders").mkdir(exist_ok=True)
+        (self.tmp / "mountinfo").write_text("1 1 179:32 / /mnt\n" if mounted else "2 1 0:5 / /tmp rw - tmpfs tmpfs rw\n")
+        (self.tmp / "swaps").touch()
+        lib = Path("files/usr/lib/onecloud-disk.sh").read_text()
+        script = Path("files/usr/sbin", name).read_text()
+        mocks = """
+detect_root() { DISK_NAME=sda; ROOT_DEV=/dev/sda2; ROOT_NAME=sda2; BOOT_NAME=sda1; }
+df() { echo 'root 510000 12345'; }
+mount() {
+  if [[ $* == *source ]]; then
+    echo a > "$work/source/boot.scr"
+    echo a > "$work/source/uImage"
+    if [[ $MISSING == 0 ]]; then echo a > "$work/source/dtb"; fi
+  fi
+}
+umount() { return 1; }
+sync() { return 0; }
+tar() { return 0; }
+record() { echo "$1" >> "$LOG"; [[ $FAIL != "$1" ]]; }
+dd() { record dd; }
+mkfs.fat() { record mkfs.fat; }
+mkfs.ext4() { record mkfs.ext4; }
+parted() { record parted; }
+resize2fs() { record resize2fs; }
+"""
+        body = script.replace(". /usr/lib/onecloud-disk.sh", lib + mocks)
+        body = (body.replace("/sys/class/block", str(self.tmp / "sys/class/block"))
+                .replace("/proc/self/mountinfo", str(self.tmp / "mountinfo"))
+                .replace("/proc/swaps", str(self.tmp / "swaps"))
+                .replace("/tmp/onecloud-", str(self.tmp / "onecloud-"))
+                .replace("-b $", "-n $"))
+        return subprocess.run(["/bin/bash", "-c", body, "test", *args], capture_output=True,
+                              text=True, env={"PATH": str(tools), "LOG": str(self.tmp / "writes"),
+                                              "MISSING": str(int(missing)), "FAIL": command_fail})
+
+    def test_check_never_writes(self):
+        for mode in ("--check", "--dry-run"):
+            result = self.run_disk("install-to-emmc", mode, "--yes")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Target:", result.stdout)
+        self.assertFalse((self.tmp / "writes").exists())
+        self.assertTrue(list(self.tmp.glob("onecloud-*/source/dtb")))
+
+    def test_refuse_mounted_or_incomplete(self):
+        for options, message in [({"mounted": True}, "Mounted target"), ({"missing": True}, "Missing dtb")]:
+            result = self.run_disk("install-to-emmc", "--yes", **options)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(message, result.stderr)
+        self.assertFalse((self.tmp / "writes").exists())
+
+    def test_reject_wrong_device(self):
+        result = self.run_disk("install-to-emmc", "--yes", device_type="SD")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Expected writable internal MMC", result.stderr)
+        self.assertFalse((self.tmp / "writes").exists())
+
+    def test_reject_insufficient_capacity(self):
+        result = self.run_disk("install-to-emmc", "--yes", root_size="200000")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Insufficient destination space", result.stderr)
+        self.assertFalse((self.tmp / "writes").exists())
+
+    def test_resize_failures(self):
+        disk = self.tmp / "sys/class/block/sda"
+        root = disk.parent / "sda2"
+        disk.mkdir(parents=True)
+        root.mkdir()
+        (root / "start").write_text("2000")
+        (root / "size").write_text("1024000")
+        for total, cmd in [(2000000, "parted"), (1026000, "resize2fs")]:
+            (disk / "size").write_text(str(total))
+            result = self.run_disk("expand-rootfs", command_fail=cmd)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("resize failed", result.stderr)
+            self.assertNotIn("Root filesystem:", result.stdout)

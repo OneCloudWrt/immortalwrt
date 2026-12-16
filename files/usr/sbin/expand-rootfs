@@ -1,74 +1,29 @@
-#!/bin/sh
-# Expand the active root partition (eMMC / USB / TF card) to use remaining free space
-# on that boot device, and resize the ext4 root filesystem online.
-# Never touches any other block device (e.g., booting from USB will NOT touch eMMC).
-
-set -eu
-
-log() {
-    logger -t expand-rootfs "$*" 2>/dev/null || true
-    echo "[expand-rootfs] $*"
-}
-
-ROOT_DEV="$(sed -n 's/.*root=\([^ ]*\).*/\1/p' /proc/cmdline | head -n 1)"
-if [ -z "$ROOT_DEV" ] || [ ! -b "$ROOT_DEV" ]; then
-    ROOT_DEV="$(awk '$2 == "/" && $1 ~ /^\/dev\// {print $1; exit}' /proc/mounts)"
-fi
-
-if [ -z "$ROOT_DEV" ] || [ ! -b "$ROOT_DEV" ]; then
-    log "Root block device not found, skipping."
-    exit 0
-fi
-
-case "$ROOT_DEV" in
-    /dev/mmcblk*p[0-9]*)
-        DISK="${ROOT_DEV%p*}"
-        PART_NUM="${ROOT_DEV##*p}"
-        NEXT_PART="${DISK}p$((PART_NUM + 1))"
-        ;;
-    /dev/sd[a-z][0-9]*)
-        DISK="$(echo "$ROOT_DEV" | sed -E 's/[0-9]+$//')"
-        PART_NUM="$(echo "$ROOT_DEV" | sed -E 's/^.*[^0-9]([0-9]+)$/\1/')"
-        NEXT_PART="${DISK}$((PART_NUM + 1))"
-        ;;
-    *)
-        log "Unsupported root device: $ROOT_DEV, skipping."
-        exit 0
-        ;;
-esac
-
-DISK_NAME="${DISK#/dev/}"
-PART_NAME="${ROOT_DEV#/dev/}"
-
-if [ -b "$NEXT_PART" ]; then
-    log "Found subsequent partition ${NEXT_PART}; skipping partition table growth."
-elif [ -r "/sys/class/block/${DISK_NAME}/size" ] && \
-     [ -r "/sys/class/block/${DISK_NAME}/${PART_NAME}/start" ] && \
-     [ -r "/sys/class/block/${DISK_NAME}/${PART_NAME}/size" ]; then
-    DISK_SECTORS="$(cat "/sys/class/block/${DISK_NAME}/size")"
-    PART_START="$(cat "/sys/class/block/${DISK_NAME}/${PART_NAME}/start")"
-    PART_SIZE="$(cat "/sys/class/block/${DISK_NAME}/${PART_NAME}/size")"
-    PART_END=$((PART_START + PART_SIZE))
-    FREE_SECTORS=$((DISK_SECTORS - PART_END))
-
-    # Grow partition if more than 16 MiB (32768 sectors) remains unallocated
-    if [ "$FREE_SECTORS" -gt 32768 ]; then
-        if command -v parted >/dev/null 2>&1; then
-            log "Growing ${ROOT_DEV} on ${DISK} to 100% (free sectors: ${FREE_SECTORS})..."
-            parted -f -s "$DISK" resizepart "$PART_NUM" 100% || true
-            if command -v partx >/dev/null 2>&1; then
-                partx -u "$DISK" 2>/dev/null || true
-            fi
-        fi
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+set -euo pipefail
+. /usr/lib/onecloud-disk.sh
+detect_root
+check_layout "$DISK_NAME"
+disk=/dev/$DISK_NAME
+command -v resize2fs >/dev/null || die "Missing resize2fs."
+before=$(df -Pk / | awk 'END {print $2}')
+total=$(cat "/sys/class/block/$DISK_NAME/size")
+start=$(cat "/sys/class/block/$ROOT_NAME/start")
+size=$(cat "/sys/class/block/$ROOT_NAME/size")
+free=$((total - start - size))
+(( free >= 0 )) || die "Invalid partition geometry."
+echo "Root $ROOT_DEV, filesystem ${before} KiB, free tail $free sectors."
+if (( free > 32768 )); then
+    parted -f -s "$disk" resizepart 2 100% || die "Partition resize failed. Check the partition table before retrying."
+    if command -v partx >/dev/null; then
+        partx -u --nr 2 "$disk" || echo "Kernel partition refresh failed." >&2
     fi
-fi
-
-if command -v resize2fs >/dev/null 2>&1; then
-    log "Resizing ext4 filesystem on ${ROOT_DEV}..."
-    resize2fs "$ROOT_DEV" || true
-    log "Done. Current rootfs usage: $(df -h / | awk 'NR==2 {print $2 " total, " $4 " avail"}')"
+    size=$(cat "/sys/class/block/$ROOT_NAME/size")
+    (( total - start - size <= 32768 )) || die "Partition size not updated. Reboot and rerun expand-rootfs."
 else
-    log "resize2fs not installed, skipping."
+    echo "No partition growth needed. Checking filesystem size."
 fi
-
-exit 0
+resize2fs "$ROOT_DEV" || die "ext4 resize failed."
+after=$(df -Pk / | awk 'END {print $2}')
+(( after >= before && after * 2 >= size * 9 / 10 )) || die "Unexpected filesystem size after resize."
+echo "Root filesystem: $before -> $after KiB"

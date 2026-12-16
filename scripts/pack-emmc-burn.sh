@@ -8,33 +8,17 @@ set -euo pipefail
 BIN_DIR="${1:-openwrt/bin/targets/amlogic/meson8b}"
 OUT_DIR="${2:-out}"
 
-AMLIMG_VER="${AMLIMG_VER:-v0.3.1}"
+. config/versions.env
 AMLIMG_URL="https://github.com/hzyitc/AmlImg/releases/download/${AMLIMG_VER}/AmlImg_${AMLIMG_VER}_linux_amd64"
-UBOOT_TAG="${UBOOT_TAG:-build-20221028-0940}"
 UBOOT_URL="https://github.com/hzyitc/u-boot/releases/download/${UBOOT_TAG}/eMMC.burn.img"
 
 WORK_DIR="$(mktemp -d)"
-LOOP=""
-
-cleanup() {
-    set +e
-    if [ -n "$LOOP" ]; then
-        sudo losetup -d "$LOOP" 2>/dev/null
-    fi
-    sudo rm -rf "$WORK_DIR"
-    set -e
-}
-trap cleanup EXIT
-
+trap 'rm -rf "$WORK_DIR"' EXIT
 mkdir -p "$OUT_DIR"
-
-# Locate raw emmc image produced by OpenWrt
-RAW_SRC="$(find "$BIN_DIR" -maxdepth 1 -type f \( -name "*emmc.img.gz" -o -name "*emmc.img" \) | head -n 1)"
-if [ -z "$RAW_SRC" ]; then
-    echo "ERROR: Compiled OneCloud eMMC image not found in ${BIN_DIR}"
-    ls -la "$BIN_DIR"
-    exit 1
-fi
+shopt -s nullglob
+images=("$BIN_DIR"/*emmc.img{,.gz})
+[[ ${#images[@]} == 1 ]] || { echo "Expected exactly one raw image"; exit 1; }
+RAW_SRC=${images[0]}
 
 DISK_IMG="${WORK_DIR}/onecloud-emmc.img"
 if [[ "$RAW_SRC" == *.gz ]]; then
@@ -46,11 +30,13 @@ fi
 
 echo "Downloading AmlImg (${AMLIMG_VER})..."
 curl -fsSL --retry 3 -o "${WORK_DIR}/AmlImg" "$AMLIMG_URL"
+echo "$AMLIMG_SHA256  $WORK_DIR/AmlImg" | sha256sum -c -
 chmod +x "${WORK_DIR}/AmlImg"
 
 echo "Downloading hzyitc/u-boot-onecloud (${UBOOT_TAG})..."
 curl -fsSL --retry 3 -o "${WORK_DIR}/uboot.img" "$UBOOT_URL"
 
+echo "$UBOOT_SHA256  $WORK_DIR/uboot.img" | sha256sum -c -
 echo "Unpacking U-Boot base burn image..."
 mkdir -p "${WORK_DIR}/burn"
 "${WORK_DIR}/AmlImg" unpack "${WORK_DIR}/uboot.img" "${WORK_DIR}/burn"
@@ -59,37 +45,29 @@ mkdir -p "${WORK_DIR}/burn"
 grep -q "^USB:DDR:" "${WORK_DIR}/burn/commands.txt"
 grep -q "^PARTITION:bootloader:" "${WORK_DIR}/burn/commands.txt"
 
-echo "Attaching raw disk image via losetup..."
-LOOP="$(sudo losetup --find --show --partscan "$DISK_IMG")"
-for _ in $(seq 1 10); do
-    [ -e "${LOOP}p1" ] && [ -e "${LOOP}p2" ] && break
-    sudo partprobe "$LOOP" 2>/dev/null || true
-    sleep 1
+python3 scripts/split-image.py "$DISK_IMG" "$WORK_DIR"
+boot=$WORK_DIR/boot
+root=$WORK_DIR/rootfs
+fsck.fat -n "$boot"
+[[ $(blkid -p -s VERSION -o value "$boot") == FAT32 ]]
+for item in boot.scr uImage dtb; do
+    mcopy -i "$boot" "::$item" "$WORK_DIR/$item"
+    test -s "$WORK_DIR/$item"
 done
-
-if [ ! -e "${LOOP}p1" ] || [ ! -e "${LOOP}p2" ]; then
-    echo "ERROR: Failed to detect partitions ${LOOP}p1 and ${LOOP}p2"
-    sudo fdisk -l "$LOOP" || true
-    exit 1
+e2fsck -fn "$root"
+for tool in install-to-emmc expand-rootfs; do
+    debugfs -R "stat /usr/sbin/$tool" "$root" | grep -Eq 'Mode: +0?755'
+done
+debugfs -R "cat /etc/uci-defaults/99-onecloud-init" "$root" > "$WORK_DIR/init"
+test -s "$WORK_DIR/init"
+if grep -q '__LAN_' "$WORK_DIR/init"; then exit 1; fi
+if [[ ${BUNDLE_CORE:-false} == true ]]; then
+    debugfs -R "stat /etc/openclash/core/clash_meta" "$root" | grep -Eq 'Mode: +0?755'
+    debugfs -R "dump /etc/openclash/core/clash_meta $WORK_DIR/meta" "$root"
+    readelf -h "$WORK_DIR/meta" | grep -Eq 'Machine: +ARM$'
 fi
-
-echo "Checking ext4 rootfs integrity before sparse conversion..."
-set +e
-sudo e2fsck -fy "${LOOP}p2"
-E2FSCK_RC=$?
-set -e
-if [ "$E2FSCK_RC" -gt 1 ]; then
-    echo "ERROR: e2fsck failed with exit code ${E2FSCK_RC}"
-    exit "$E2FSCK_RC"
-fi
-
-echo "Converting boot (p1) and rootfs (p2) partitions to Android sparse images..."
-sudo img2simg "${LOOP}p1" "${WORK_DIR}/burn/boot.simg"
-sudo img2simg "${LOOP}p2" "${WORK_DIR}/burn/rootfs.simg"
-sudo chown "$(id -u):$(id -g)" "${WORK_DIR}/burn/boot.simg" "${WORK_DIR}/burn/rootfs.simg"
-
-sudo losetup -d "$LOOP"
-LOOP=""
+img2simg "$boot" "$WORK_DIR/burn/boot.simg"
+img2simg "$root" "$WORK_DIR/burn/rootfs.simg"
 
 echo "Generating SHA1 verification files..."
 echo -n "sha1sum $(sha1sum "${WORK_DIR}/burn/boot.simg" | awk '{print $1}')" > "${WORK_DIR}/burn/boot.VERIFY"
@@ -110,17 +88,12 @@ BURN_IMG="${OUT_DIR}/immortalwrt-onecloud-emmc.burn.img"
 echo "Packing Amlogic USB Burning Tool image: ${BURN_IMG}"
 "${WORK_DIR}/AmlImg" pack "$BURN_IMG" "${WORK_DIR}/burn"
 
+mkdir "$WORK_DIR/check"
+"$WORK_DIR/AmlImg" unpack "$BURN_IMG" "$WORK_DIR/check"
+for part in boot rootfs; do
+    cmp "$WORK_DIR/burn/$part.simg" "$WORK_DIR/check/"*."$part".PARTITION.sparse
+    cmp "$WORK_DIR/burn/$part.VERIFY" "$WORK_DIR/check/"*."$part".VERIFY
+done
 echo "Compressing outputs..."
 xz -9 --threads=0 -f "$BURN_IMG"
-gzip -9 -c "$DISK_IMG" > "${OUT_DIR}/immortalwrt-onecloud-emmc.img.gz"
-
-echo "Computing SHA256 checksums..."
-(
-    cd "$OUT_DIR"
-    sha256sum \
-        immortalwrt-onecloud-emmc.burn.img.xz \
-        immortalwrt-onecloud-emmc.img.gz \
-        > sha256sums.txt
-)
-
-ls -lh "$OUT_DIR"
+gzip -n -9 -c "$DISK_IMG" > "${OUT_DIR}/immortalwrt-onecloud-emmc.img.gz"

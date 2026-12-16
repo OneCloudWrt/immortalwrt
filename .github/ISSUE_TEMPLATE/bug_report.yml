@@ -1,0 +1,24 @@
+name: 问题反馈
+description: 构建、网络、插件或磁盘工具异常
+body:
+  - type: markdown
+    attributes:
+      value: 请先移除密码、订阅、设备 CID 和其他敏感信息。
+  - type: textarea
+    id: field-0
+    attributes:
+      label: 固件版本或 commit、构建配置
+    validations:
+      required: true
+  - type: textarea
+    id: field-1
+    attributes:
+      label: 复现步骤、预期与实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: field-2
+    attributes:
+      label: 脱敏日志
+    validations:
+      required: false

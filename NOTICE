@@ -1,0 +1,23 @@
+OneCloud ImmortalWrt eMMC
+
+本仓库自有构建脚本及适配代码采用 GPL-2.0-only，见 LICENSE。
+上游代码保留原作者版权及其许可。仓库许可证不统一覆盖固件中的独立组件。
+
+构建来源与工具
+- ImmortalWrt https://github.com/immortalwrt/immortalwrt
+- LuCI / OpenClash https://github.com/immortalwrt/luci
+  https://github.com/vernesong/OpenClash
+- Linux https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+- U-Boot https://github.com/hzyitc/u-boot
+- AmlImg https://github.com/hzyitc/AmlImg
+- mihomo https://github.com/MetaCubeX/mihomo
+
+设备树保留 hzy 的作者标注。目标平台构建文件保留 OpenWrt 版权标注。
+移植参考与致谢
+- https://github.com/hzyitc/armbian-onecloud
+- https://github.com/lxiaya/openwrt-onecloud
+- https://github.com/yangjianjun1/OpenWrt-OneCloud-immwrt-2512
+
+具体构建版本见 versions.env、build-info.json、feeds.txt 和 manifest.txt。
+历史移植文件的精确上游提交尚未全部确认。正式分发前请逐项确认源码、
+版权声明和再分发条件，尤其是引导底包及可选预编译组件。
