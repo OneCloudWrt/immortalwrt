@@ -5,6 +5,9 @@ mode="${1:-1}"
 rxq="/sys/class/net/eth0/queues/rx-0"
 [ -d "$rxq" ] || exit 0
 
+# Keep ordinary GRO. GRO fraglists reduced download throughput on this board.
+ethtool -K eth0 rx-gro-list off || logger -t packet-steering "Cannot disable rx-gro-list on eth0"
+
 # The IRQ number can change across boots. Keep its affinity independent of RPS.
 irq=$(awk '$1 ~ /^[0-9]+:$/ && $NF == "eth0" { sub(/:$/, "", $1); print $1; exit }' /proc/interrupts)
 affinity="/proc/irq/$irq/smp_affinity_list"

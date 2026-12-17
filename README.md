@@ -56,6 +56,7 @@
 
 - 基于 ImmortalWrt `v25.12.2` 和 Linux `6.12.103`，使用 `schedutil` 调频。官方 `autocore` 在 LuCI 概览的“架构”栏显示温度。安装 kmod 前请核对内核 ABI。
 - 默认将 `schedutil` 调频线程绑定到 CPU0，由 CPU1 和 CPU2 分担 RPS 收包处理，CPU3 处理 `eth0` 网卡中断，减少调频与网卡中断对同一核心的争用。
+- 默认保留普通 GRO，仅关闭 `eth0` 的 `rx-gro-list`。国内直连下载的实测结果见[兼容性记录](docs/compatibility.md)。
 - 单网口 `eth0`，关闭 DHCPv4、DHCPv6、RA、流卸载和 FullCone，启用 LAN 地址伪装。上游 DNS 为 `223.5.5.5`、`119.29.29.29`。
 - 内置 `dnsmasq-full`、TProxy、TUN、BBR 和 RPS/RFS。详细参数见[构建指南](https://github.com/haoqianwei/onecloud-immortalwrt-emmc/blob/main/docs/building.md#配置和输出)。
 - 首次启动不会自动迁移或扩容。按需查看[迁移到 eMMC](https://github.com/haoqianwei/onecloud-immortalwrt-emmc/blob/main/docs/flashing.md#迁移到-emmc)或[扩容](https://github.com/haoqianwei/onecloud-immortalwrt-emmc/blob/main/docs/flashing.md#扩容)。

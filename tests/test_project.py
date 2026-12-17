@@ -84,6 +84,7 @@ if [ "$CASE" = missing ]; then : > .config; fi
                 self.assertIn("CONFIG_PACKAGE_bash=y", run.stderr)
                 self.assertIn("CONFIG_PACKAGE_autocore=y", run.stderr)
                 self.assertIn("CONFIG_PACKAGE_kmod-tcp-bbr=y", run.stderr)
+                self.assertIn("CONFIG_PACKAGE_ethtool=y", run.stderr)
                 self.assertIn("CONFIG_PACKAGE_luci-app-openclash=y", run.stderr)
             else:
                 self.assertEqual(run.returncode, 0, run.stderr)
@@ -169,24 +170,30 @@ esac
         affinity.parent.mkdir(parents=True)
         affinity.write_text("0-3\n")
         (self.tmp / "proc/interrupts").write_text(" 42: 10 0 0 0 GIC-0 40 Level eth0\n")
-        fake_uci = self.tmp / "uci"
-        fake_uci.write_text("#!/bin/sh\necho \"${FLOWS-4096}\"\n")
-        fake_uci.chmod(0o755)
-        script = Path("files/usr/libexec/platform/packet-steering.sh").read_text().replace(
+        mocks = """
+uci() { echo "${FLOWS-4096}"; }
+ethtool() { echo "$*"; return "${ETHTOOL_STATUS-0}"; }
+logger() { echo "$*" >&2; }
+"""
+        script = mocks + Path("files/usr/libexec/platform/packet-steering.sh").read_text().replace(
             "/sys/class/net", str(self.tmp / "sys/class/net")
         ).replace("/proc/", str(self.tmp / "proc") + "/")
-        env = dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin")
-        res = subprocess.run(["sh", "-c", script, "test", "1"], env=env, capture_output=True, text=True)
-        self.assertEqual(res.returncode, 0, res.stderr)
+
+        def run(mode="1", **env):
+            return subprocess.run(["sh", "-c", script, "test", mode], env=env,
+                                  capture_output=True, text=True, check=True)
+
+        res = run()
         self.assertEqual(affinity.read_text().strip(), "3")
         self.assertEqual((rxq / "rps_cpus").read_text().strip(), "6")
         self.assertEqual((rxq / "rps_flow_cnt").read_text().strip(), "4096")
+        self.assertEqual(res.stdout.splitlines(), ["-K eth0 rx-gro-list off"])
         for flows, expected in (("0", "0"), ("", "0"), ("invalid", "0"), ("2048", "2048")):
-            subprocess.run(["sh", "-c", script, "test", "1"], env=dict(env, FLOWS=flows), check=True)
+            run(FLOWS=flows)
             self.assertEqual((rxq / "rps_flow_cnt").read_text().strip(), expected)
             self.assertEqual((rxq / "rps_cpus").read_text().strip(), "6")
-        res = subprocess.run(["sh", "-c", script, "test", "0"], env=env, capture_output=True, text=True)
-        self.assertEqual(res.returncode, 0, res.stderr)
+        res = run("0")
+        self.assertEqual(res.stdout.splitlines(), ["-K eth0 rx-gro-list off"])
         self.assertEqual((rxq / "rps_cpus").read_text().strip(), "0")
         self.assertEqual((rxq / "rps_flow_cnt").read_text().strip(), "0")
 
@@ -196,14 +203,18 @@ esac
         interrupts = self.tmp / "proc/interrupts"
         interrupts.write_text(" 42: 0 0 0 0 GIC-0 41 Level eth0-phy\n")
         affinity.write_text("0-3\n")
-        subprocess.run(["sh", "-c", script, "test", "1"], env=env, check=True)
+        run()
         self.assertEqual(affinity.read_text().strip(), "0-3")
         self.assertEqual((rxq / "rps_cpus").read_text().strip(), "6")
         new_irq = self.tmp / "proc/irq/51/smp_affinity_list"
         new_irq.parent.mkdir(parents=True)
         new_irq.write_text("0-3\n")
         interrupts.write_text(interrupts.read_text() + " 51: 0 1 2 3 GIC-0 40 Level eth0\n")
-        subprocess.run(["sh", "-c", script, "test", "1"], env=env, check=True)
+        # A driver rejecting the feature must not block IRQ or RPS setup.
+        (rxq / "rps_cpus").write_text("0\n")
+        res = run(ETHTOOL_STATUS="1")
+        self.assertIn("rx-gro-list", res.stderr)
+        self.assertEqual((rxq / "rps_cpus").read_text().strip(), "6")
         self.assertEqual(new_irq.read_text().strip(), "3")
         self.assertEqual(affinity.read_text().strip(), "0-3")
 

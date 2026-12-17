@@ -31,7 +31,7 @@ prepare() {
         grep -Fx "LINUX_VERSION-6.12 = .${KERNEL_VERSION##*.}" target/linux/generic/kernel-6.12
         required=(TARGET_amlogic_meson8b_DEVICE_thunder-onecloud TARGET_ROOTFS_EXT4FS
                   PACKAGE_autocore PACKAGE_bash PACKAGE_dosfstools PACKAGE_resize2fs
-                  PACKAGE_parted PACKAGE_e2fsprogs PACKAGE_kmod-tcp-bbr
+                  PACKAGE_parted PACKAGE_e2fsprogs PACKAGE_kmod-tcp-bbr PACKAGE_ethtool
                   PACKAGE_luci-app-openclash PACKAGE_dnsmasq-full PACKAGE_kmod-tun PACKAGE_kmod-nft-tproxy)
         missing=0
         for key in "${required[@]}"; do
@@ -58,7 +58,7 @@ if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
 bin=openwrt/bin/targets/amlogic/meson8b
 scripts/pack-emmc-burn.sh "$bin" out
 cp "$bin"/*.manifest out/manifest.txt
-for package in autocore kmod-tcp-bbr luci-app-openclash; do
+for package in autocore ethtool kmod-tcp-bbr luci-app-openclash; do
     grep "^$package " out/manifest.txt
 done
 cp openwrt/.config out/config.txt
