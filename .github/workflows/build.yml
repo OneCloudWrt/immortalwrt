@@ -43,7 +43,7 @@ jobs:
       - name: Compile firmware and package USB burn and raw disk images
         id: firmware
         run: scripts/build.sh compile
-      - name: Upload firmware images and checksums
+      - name: Upload firmware images and build metadata
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: firmware
@@ -65,11 +65,25 @@ jobs:
           path: out
       - name: Verify checksums and publish firmware
         working-directory: out
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.build.outputs.tag }}
         run: |
-          sha256sum -c sha256sums.txt
-          gh release create "$TAG" ./* --target "$GITHUB_SHA" \
-            --title "OneCloud $TAG" --notes "WS1608 · Check sha256sums.txt before flashing. Default root password: password. Isolate the device on first boot. Flashing erases data. See README and build-info.json for LAN and build settings."
+          images=("onecloud-$TAG.burn.img.xz" "onecloud-$TAG.img.gz")
+          sha256sum "${images[@]}" | diff -u sha256sums.txt -
+
+          repo="$GITHUB_SERVER_URL/$GH_REPO"
+          src="$repo/blob/$GITHUB_SHA"
+          jq -er --arg src "$src" --arg run "$repo/actions/runs/$GITHUB_RUN_ID" '
+            "玩客云 WS1608 · ImmortalWrt \(.tag) · Linux \(.kernel) · OpenClash \(.openclash) · mihomo \(.mihomo)",
+            "",
+            "- eMMC 线刷下载 `*.burn.img.xz`，U 盘或 TF 卡启动下载 `*.img.gz`。",
+            "- **线刷会覆盖 eMMC 数据和引导程序。** 请先备份，再按[刷机指南](\($src)/docs/flashing.md)用 `sha256sums.txt` 校验压缩包。",
+            "- 管理地址 [\(.lan_ip)](http://\(.lan_ip))，网关 `\(.gateway)`。首次请用网线直连，以 `root` / `password` 登录后立即修改密码。",
+            "",
+            "[构建记录](\($run)) · [源码版本](\($src)/config/versions.env) · [项目许可 GPL-2.0-only](\($src)/LICENSE) · [上游来源与许可声明](\($src)/NOTICE)"
+          ' build-info.json > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "${images[@]}" sha256sums.txt --target "$GITHUB_SHA" \
+            --title "OneCloud $TAG" --notes-file "$RUNNER_TEMP/notes.md"

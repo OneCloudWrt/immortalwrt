@@ -41,6 +41,8 @@ IP 与网关必须是同一 /24 下不同的主机地址。每次构建使用新
 
 在 [构建工作流](https://github.com/haoqianwei/onecloud-immortalwrt-emmc/actions/workflows/build.yml) 中选择 **Run workflow**，按需填写 LAN 地址和网关。
 
-Push 和 PR 只运行 CI。手动构建会上传 firmware Artifact。main 分支构建通过校验后自动发布正式 Release，其他分支仅保留 Artifact。自定义 LAN 地址和网关会随产物公开。
+Push 和 PR 只运行 CI。手动构建会将完整的 `out/` 上传为 `firmware` Artifact，包含 `build-info.json` 和构建配置。`sha256sums.txt` 只校验两个压缩镜像。
+
+仅 `main` 分支构建通过校验后自动发布 Release。工作流只上传 `*.burn.img.xz`、`*.img.gz` 和 `sha256sums.txt`。Release 说明公开本次构建的管理地址、网关和组件版本，并提供对应源码、许可证和构建记录的链接。
 
 标签包含工作流运行编号和重试次数，例如 `v25.12.2-r42.1`。本地构建默认使用 `v25.12.2-local`。

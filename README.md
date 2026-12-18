@@ -10,7 +10,7 @@
 
 ## 下载与刷机
 
-已在迅雷玩客云 WS1608（Amlogic S805，8 GB eMMC）上刷入并运行。在 [Releases](https://github.com/haoqianwei/onecloud-immortalwrt-emmc/releases) 的 **Assets** 中选择一个镜像，同时下载 `sha256sums.txt` 和 `build-info.json`。
+已在迅雷玩客云 WS1608（Amlogic S805，8 GB eMMC）上刷入并运行。在 [Releases](https://github.com/haoqianwei/onecloud-immortalwrt-emmc/releases) 的 **Assets** 中选择一个镜像，并下载 `sha256sums.txt`。
 
 | 启动方式 | 下载文件 | 刷写工具 |
 |---|---|---|
@@ -29,7 +29,7 @@
 |---|---|---|---|
 | [192.168.1.250](http://192.168.1.250) | `root` | `password` | `192.168.1.1` |
 
-登录后先修改默认密码。自定义固件请以 `build-info.json` 中的 `lan_ip` 和 `gateway` 为准，电脑也要设在相同网段。
+登录后先修改默认密码。管理地址和网关以对应版本的 Release 说明为准。自行构建时可查看 `out/build-info.json`，电脑也要设在相同网段。
 
 <details>
 <summary>主路由地址不同，或玩客云的默认地址已被占用？</summary>

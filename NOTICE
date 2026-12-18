@@ -18,6 +18,6 @@ OneCloud ImmortalWrt eMMC
 - https://github.com/lxiaya/openwrt-onecloud
 - https://github.com/yangjianjun1/OpenWrt-OneCloud-immwrt-2512
 
-具体构建版本见 versions.env、build-info.json、feeds.txt 和 manifest.txt。
+具体构建版本见对应提交的 config/versions.env 和 firmware Artifact 中的 build-info.json、feeds.txt 和 manifest.txt。
 历史移植文件的精确上游提交尚未全部确认。正式分发前请逐项确认源码、
 版权声明和再分发条件，尤其是引导底包及可选预编译组件。

@@ -58,7 +58,7 @@ macOS 会提示缺少未下载的文件。Windows PowerShell 可运行 `Get-File
 
 | 现象 | 处理 |
 |---|---|
-| 无法访问管理页 | 检查网线及电脑静态 IP，按 build-info.json 中的地址访问。检查 IP 冲突，避免依赖本机 DHCP。 |
+| 无法访问管理页 | 检查网线及电脑静态 IP，按对应 Release 说明中的管理地址访问（自行构建时查看 `out/build-info.json`）。检查 IP 冲突，避免依赖本机 DHCP。 |
 | 外置盘未启动 | 确认兼容 U-Boot、只接一块存储，检查 FAT 分区含 boot.scr、uImage、dtb。 |
 | LuCI 概览没有温度 | 温度显示在“架构”栏。若缺失，依次检查 `cat /sys/class/thermal/thermal_zone0/temp`、`/sbin/cpuinfo`、`ubus call luci getCPUInfo`。 |
 | 安装预检失败 | 保留错误输出，用 `lsblk`、`cat /proc/self/mountinfo` 和 `cat /proc/swaps` 核对。先解决占用、容量或设备身份问题。 |

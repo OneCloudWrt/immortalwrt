@@ -79,6 +79,6 @@ jq -n --arg project "$(git rev-parse HEAD)" --arg upstream "$IMMORTAL_COMMIT" \
     for ext in burn.img.xz img.gz; do
         mv "immortalwrt-onecloud-emmc.$ext" "onecloud-$tag.$ext"
     done
-    sha256sum ./* > sha256sums.txt
+    sha256sum "onecloud-$tag.burn.img.xz" "onecloud-$tag.img.gz" > sha256sums.txt
     sha256sum -c sha256sums.txt
 )
