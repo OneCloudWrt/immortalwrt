@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Pre-tune OpenClash defaults for OneCloud (left disabled until a subscription/config is added).
+# Pre-tune OpenClash defaults for OneCloud.
 [ -f /etc/config/openclash ] || exit 0
 
 uci -q batch <<'EOF' || exit 1

@@ -22,7 +22,7 @@ IP 与网关必须是同一 /24 下不同的主机地址。每次构建使用新
 - `config/onecloud.config` 列出固件直接选用的软件包和镜像参数，feeds 安装完成后由 `make defconfig` 补齐依赖（含中文 LuCI、`autocore`、`kmod-tcp-bbr`、OpenClash 及磁盘工具）。官方 `autocore` 的 `/sbin/cpuinfo` 读取 `thermal_zone0`，LuCI 通过 `getCPUInfo` 在“架构”栏显示温度。
 - 内置 `dnsmasq-full`、TProxy 和 TUN。单网口 `eth0` 默认关闭 DHCPv4、DHCPv6、RA 和流卸载，上游 DNS 为 `223.5.5.5`、`119.29.29.29`。
 - 单网口旁路由默认关闭 IPv4 ICMP Redirect 和 FullCone，启用 LAN 地址伪装、BBR 和 `fq_codel`。Socket 缓冲上限为 7.5 MB。
-- `files/etc/uci-defaults/zz-onecloud-openclash` 预置防火墙直转 DNS（`enable_redirect_dns=2`）、绕过服务器地址（`skip_proxy_address=1`）、使用上游规则的域名嗅探与 Geo/CHNRoute 自动更新（默认 Redir-Host，核心架构由上游自动识别，首次有效订阅由 `patches/luci/001-start-first-subscription.patch` 启用服务并复用上游重启逻辑）。
+- `files/etc/uci-defaults/zz-onecloud-openclash` 预置防火墙直转 DNS（`enable_redirect_dns=2`）、绕过服务器地址（`skip_proxy_address=1`）、使用上游规则的域名嗅探与 Geo/CHNRoute 自动更新（默认 Redir-Host，核心架构由上游自动识别，订阅更新与服务启用沿用上游逻辑）。
 
 ### 调频与收包
 
@@ -33,7 +33,7 @@ IP 与网关必须是同一 /24 下不同的主机地址。每次构建使用新
 ### 版本与产物
 
 - `config/versions.env` 记录上游 Tag、commit、内核版本及外部二进制 SHA256。升级时核对下载来源和哈希，检查 feeds 与内核补丁。首次记录的哈希基于实际下载文件。
-- `scripts/check-patches.sh` 对照锁定的 ImmortalWrt、其 feeds 指定的 LuCI 和对应 Linux 源码检查补丁。完整编译仍需验证 ImmortalWrt 通用补丁叠加后的结果。
+- `scripts/check-patches.sh` 对照锁定的 Linux 源码检查内核补丁。完整编译仍需验证 ImmortalWrt 通用补丁叠加后的结果。
 - 封包校验 MBR、FAT32、ext4、启动文件、运维脚本、mihomo 核心及烧录包回读。目标分区为 64 MiB boot 和 512 MiB rootfs，修改布局时同步更新检查与文档。
 - `out/` 含压缩镜像、软件清单、完整与差异配置、feeds、版本信息和校验和。构建环境软件包和时间戳仍可能变化，不保证逐字节一致。
 

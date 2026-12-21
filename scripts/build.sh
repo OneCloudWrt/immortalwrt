@@ -23,7 +23,6 @@ prepare() {
     (
         cd openwrt
         ./scripts/feeds update -a
-        git -C feeds/luci apply "$OLDPWD"/patches/luci/*.patch
         ./scripts/feeds install -a
         # feeds refreshes any existing .config before package symbols are available.
         cp ../config/onecloud.config .config

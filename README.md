@@ -1,6 +1,6 @@
 # 玩客云 WS1608 · ImmortalWrt + OpenClash
 
-基于 **ImmortalWrt 25.12.2**，内置中文 LuCI、OpenClash 和 ARMv7 版 mihomo 核心，预设 **Redir-Host + 规则模式**，添加订阅并更新后即可使用。
+基于 **ImmortalWrt 25.12.2**，内置中文 LuCI、OpenClash 和 ARMv7 版 mihomo 核心，预设 **Redir-Host + 规则模式**，由用户选择配置并启用 OpenClash。
 
 [下载固件](https://github.com/haoqianwei/onecloud-immortalwrt-emmc/releases) · [刷机指南](docs/flashing.md) · [常见问题](docs/flashing.md#恢复与排障) · [自定义构建](docs/building.md)
 
@@ -43,7 +43,7 @@
 ## 配置 OpenClash 和客户端
 
 1. 将玩客云接到主路由的 LAN 口。电脑接回家庭网络，恢复自动获取 IP，重新打开玩客云管理页。
-2. 进入 **服务 → OpenClash → 配置订阅**，添加兼容 mihomo 的订阅链接，保存并更新。在运行状态页确认核心已启动。
+2. 进入 **服务 → OpenClash → 配置订阅**，添加兼容 mihomo 的订阅链接，保存并更新。选中要使用的配置，手动启用 OpenClash，在运行状态页确认核心已启动。
 3. 在需要分流的设备上打开 IPv4 设置，将**网关和 DNS 都改为玩客云的地址**（默认 `192.168.1.250`）。
 4. 用这台设备打开网页，在 OpenClash 的连接页面查看流量。想恢复原来的上网方式，改回设备原先的网络设置即可。
 
