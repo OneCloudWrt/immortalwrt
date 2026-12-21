@@ -32,7 +32,7 @@ class ProjectTests(unittest.TestCase):
             self.assertTrue((tree / rel).is_file())
 
     def test_config_after_feeds(self):
-        for case in ("ok", "missing"):
+        for case in ("ok", "missing", "wrong_commit", "double_gzip"):
             cwd = self.tmp / case
             cwd.mkdir()
             for item in ("scripts", "files", "target", "patches"):
@@ -52,7 +52,18 @@ class ProjectTests(unittest.TestCase):
             stubs = {
                 tools / "curl": 'cp core.gz openwrt/meta.gz',
                 tools / "git": """
-if [ "$2" = feeds/luci ]; then test -s "$4"; exit; fi
+if [ "$2" = OpenClash ]; then
+    . ../config/versions.env
+    if [ "$CASE" = wrong_commit ]; then echo stale; else echo "$OPENCLASH_COMMIT"; fi
+    exit
+fi
+if [ "$1" = clone ] && [ "$7" = OpenClash ]; then
+    . ../config/versions.env
+    test "$5" = "$OPENCLASH_TAG"
+    mkdir -p OpenClash/luci-app-openclash
+    echo "PKG_VERSION:=${OPENCLASH_TAG#v}" > OpenClash/luci-app-openclash/Makefile
+    exit
+fi
 . config/versions.env
 if [ "$1" = clone ]; then
     echo "LINUX_VERSION-6.12 = .${KERNEL_VERSION##*.}" > openwrt/target/linux/generic/kernel-6.12
@@ -62,7 +73,13 @@ fi
 """,
                 tree / "scripts/feeds": """
 test ! -e .config
-if [ "$1" = install ]; then echo stale > .config; fi
+plugin=feeds/luci/applications/luci-app-openclash
+case "$*" in
+    "update -a") mkdir -p "$plugin"; echo old > "$plugin/Makefile" ;;
+    "update -i luci") grep '^PKG_VERSION:=' "$plugin/Makefile" > indexed ;;
+    "install -a") cmp indexed "$plugin/Makefile"; echo stale > .config ;;
+    *) exit 1 ;;
+esac
 """,
                 tools / "make": """
 test "$1" = defconfig
@@ -71,6 +88,7 @@ cmp ../config/onecloud.config .config
 echo CONFIG_PACKAGE_kmod-tun=y >> .config
 echo CONFIG_PACKAGE_kmod-nft-tproxy=y >> .config
 if [ "$CASE" = missing ]; then : > .config; fi
+if [ "$CASE" = double_gzip ]; then echo CONFIG_TARGET_IMAGES_GZIP=y >> .config; fi
 """,
             }
             for path, body in stubs.items():
@@ -79,8 +97,16 @@ if [ "$CASE" = missing ]; then : > .config; fi
             env = dict(PATH=f"{tools}:{os.environ['PATH']}", CASE=case)
             run = subprocess.run(["bash", "scripts/build.sh", "prepare"], cwd=cwd,
                                  env=env, capture_output=True, text=True)
-            if case == "missing":
+            if case == "wrong_commit":
                 self.assertNotEqual(run.returncode, 0)
+                self.assertIn("Unexpected OpenClash commit", run.stderr)
+                self.assertFalse((tree / "indexed").exists())
+            elif case == "double_gzip":
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn("Unexpected image compression", run.stderr)
+            elif case == "missing":
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn("CONFIG_CCACHE=y", run.stderr)
                 self.assertIn("CONFIG_PACKAGE_bash=y", run.stderr)
                 self.assertIn("CONFIG_PACKAGE_autocore=y", run.stderr)
                 self.assertIn("CONFIG_PACKAGE_kmod-tcp-bbr=y", run.stderr)
@@ -94,6 +120,47 @@ if [ "$CASE" = missing ]; then : > .config; fi
                 self.assertIn('network.lan.gateway=192.168.1.1"', init)
                 self.assertIn('network.lan.dns=223.5.5.5"', init)
                 self.assertIn('network.lan.dns=119.29.29.29"', init)
+
+    def test_compile_summary(self):
+        for name in ("config", "LICENSE", "NOTICE"):
+            (self.tmp / name).symlink_to(Path(name).resolve())
+        tree = self.tmp / "openwrt"
+        tree.mkdir()
+        shutil.copy("config/onecloud.config", tree / ".config")
+        (tree / "feeds.conf.default").touch()
+        stubs = {
+            "bin/nproc": "echo 4",
+            "bin/git": "echo project",
+            "bin/make": 'echo "$*" >> calls',
+            "openwrt/scripts/diffconfig.sh": "cat .config",
+            "openwrt/staging_dir/host/bin/ccache": """
+test "$CCACHE_DIR" = "$PWD/.ccache"
+echo "$1" >> calls
+if [ "$1" = --show-stats ]; then echo 'Hits 75%'; fi
+""",
+            "scripts/pack-emmc-burn.sh": """
+. config/versions.env
+mkdir -p "$1" "$2"
+for pkg in autocore ethtool kmod-tcp-bbr luci-app-openclash; do
+    echo "$pkg - ${OPENCLASH_TAG#v}-r1" >> "$1/test.manifest"
+done
+for ext in img.gz burn.img.xz; do echo test > "$2/immortalwrt-onecloud-emmc.$ext"; done
+""",
+        }
+        for name, body in stubs.items():
+            path = self.tmp / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("#!/bin/sh -e\n" + body)
+            path.chmod(0o755)
+        summary = self.tmp / "summary"
+        env = dict(PATH=f"{self.tmp}/bin:{os.environ['PATH']}", GITHUB_STEP_SUMMARY=str(summary))
+        run = subprocess.run(["bash", Path("scripts/build.sh").resolve(), "compile"],
+                             cwd=self.tmp, env=env, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual((tree / "calls").read_text().splitlines(),
+                         ["download -j8", "-j4", "--show-stats", "--zero-stats"])
+        for value in ("Download took", "Compilation and image generation", "Hits 75%", "packaging"):
+            self.assertIn(value, summary.read_text())
 
     def test_bad_inputs(self):
         for ip in ("10.0.0.1", "10.0.0.255", "10.0.0.0", "10.0.1.2", "$(false)", "bad"):

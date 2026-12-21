@@ -5,8 +5,8 @@ OneCloud ImmortalWrt eMMC
 
 构建来源与工具
 - ImmortalWrt https://github.com/immortalwrt/immortalwrt
-- LuCI / OpenClash https://github.com/immortalwrt/luci
-  https://github.com/vernesong/OpenClash
+- LuCI https://github.com/immortalwrt/luci
+- OpenClash https://github.com/vernesong/OpenClash
 - Linux https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
 - U-Boot https://github.com/hzyitc/u-boot
 - AmlImg https://github.com/hzyitc/AmlImg

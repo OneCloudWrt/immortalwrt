@@ -18,14 +18,10 @@ mkdir -p "$OUT_DIR"
 shopt -s nullglob
 images=("$BIN_DIR"/*emmc.img{,.gz})
 [[ ${#images[@]} == 1 ]] || { echo "Expected exactly one raw image"; exit 1; }
-RAW_SRC=${images[0]}
-
-DISK_IMG="${WORK_DIR}/onecloud-emmc.img"
-if [[ "$RAW_SRC" == *.gz ]]; then
-    echo "Decompressing raw image: ${RAW_SRC}"
-    gzip -dc "$RAW_SRC" > "$DISK_IMG"
-else
-    cp "$RAW_SRC" "$DISK_IMG"
+DISK_IMG=${images[0]}
+if [[ "$DISK_IMG" == *.gz ]]; then
+    gzip -dc "$DISK_IMG" > "$WORK_DIR/onecloud-emmc.img"
+    DISK_IMG="$WORK_DIR/onecloud-emmc.img"
 fi
 
 echo "Downloading AmlImg (${AMLIMG_VER})..."
@@ -97,4 +93,4 @@ for part in boot rootfs; do
 done
 echo "Compressing outputs..."
 xz -9 --threads=0 -f "$BURN_IMG"
-gzip -n -9 -c "$DISK_IMG" > "${OUT_DIR}/immortalwrt-onecloud-emmc.img.gz"
+pigz -n -9 -c "$DISK_IMG" > "${OUT_DIR}/immortalwrt-onecloud-emmc.img.gz"

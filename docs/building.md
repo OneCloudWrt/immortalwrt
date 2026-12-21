@@ -13,6 +13,8 @@ LAN_IP=192.168.1.250 LAN_GW=192.168.1.1 scripts/build.sh
 
 IP 与网关必须是同一 /24 下不同的主机地址。每次构建使用新的工作目录，避免复用旧的 openwrt/ 或 out/。依赖安装需 sudo，编译和封包使用普通用户。
 
+下载阶段最多并行 8 个任务，编译并发数取自 `nproc`。ImmortalWrt 生成未压缩的磁盘镜像，封包脚本完成校验后用 `pigz` 压缩为 `.img.gz`，线刷包仍使用 XZ。已有构建环境请重新运行依赖安装脚本以补齐 `pigz`。
+
 ## 配置和输出
 
 基于 ImmortalWrt `v25.12.2` 和 Linux `6.12.103`。安装 kmod 前请核对内核 ABI。
@@ -33,6 +35,7 @@ IP 与网关必须是同一 /24 下不同的主机地址。每次构建使用新
 ### 版本与产物
 
 - `config/versions.env` 记录上游 Tag、commit、内核版本及外部二进制 SHA256。升级时核对下载来源和哈希，检查 feeds 与内核补丁。
+- OpenClash 单独锁定到[上游正式版 v0.48.002](https://github.com/vernesong/OpenClash/releases/tag/v0.48.002)。构建时校验提交和包版本，仅替换 LuCI feed 中的 `luci-app-openclash`，并核对固件清单。升级时同步更新 `OPENCLASH_TAG` 和 `OPENCLASH_COMMIT`。mihomo 核心独立更新。
 - `scripts/check-patches.sh` 对照锁定的 Linux 源码检查内核补丁。完整编译仍需验证 ImmortalWrt 通用补丁叠加后的结果。
 - 封包校验 MBR、FAT32、ext4、启动文件、运维脚本、mihomo 核心及烧录包回读。目标分区为 64 MiB boot 和 512 MiB rootfs，修改布局时同步更新检查与文档。
 - `out/` 含压缩镜像、软件清单、完整与差异配置、feeds、版本信息和校验和。构建环境软件包和时间戳仍可能变化，不保证逐字节一致。
@@ -40,6 +43,10 @@ IP 与网关必须是同一 /24 下不同的主机地址。每次构建使用新
 ## GitHub Actions
 
 在 [构建工作流](https://github.com/haoqianwei/onecloud-immortalwrt-emmc/actions/workflows/build.yml) 中选择 **Run workflow**，按需填写 LAN 地址和网关。
+
+工作流会自动复用下载文件和编译缓存，无需手动配置。配置变更时会先查找可复用的旧缓存。每次构建都使用独立工作目录，只恢复下载文件和 `openwrt/.ccache`（上限 2 GB），工具链和镜像目录保持独立。
+
+首次构建需要建立缓存。后续可在运行页面的 **Summary** 查看源码准备、下载、编译及封包各阶段耗时。ccache 的 `Hits` 表示本次可缓存的编译请求中复用已有结果的次数和比例。评估提速时也要看整个任务耗时，其中包括缓存传输时间。
 
 Push 和 PR 只运行 CI。手动构建会将完整的 `out/` 上传为 `firmware` Artifact，包含 `build-info.json` 和构建配置。`sha256sums.txt` 只校验两个压缩镜像。
 
