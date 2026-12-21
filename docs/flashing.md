@@ -63,7 +63,7 @@ macOS 会提示缺少未下载的文件。Windows PowerShell 可运行 `Get-File
 | LuCI 概览没有温度 | 温度显示在“架构”栏。若缺失，依次检查 `cat /sys/class/thermal/thermal_zone0/temp`、`/sbin/cpuinfo`、`ubus call luci getCPUInfo`。 |
 | 安装预检失败 | 保留错误输出，用 `lsblk`、`cat /proc/self/mountinfo` 和 `cat /proc/swaps` 核对。先解决占用、容量或设备身份问题。 |
 | 扩容失败 | 对照 `lsblk` 和 `df -h /` 区分分区与文件系统容量。不要在已挂载的根分区上强制修复。 |
-| OpenClash 无法启动 | 确认订阅已更新并选中配置，检查订阅、核心执行权限、时间、DNS 和插件日志。 |
+| OpenClash 无法启动 | 从插件日志定位错误，核对配置文件、核心执行权限、系统时间和 DNS。 |
 | 刷写中断 | 不要继续格式化。保留错误日志及 /tmp 下的备份，先复制到其他设备。 |
 
 若引导仍然可用，优先使用已验证的外置系统启动，先导出重要数据。若无法引导，确认主板版本、烧录模式、数据线和已知可用的恢复包后，再考虑[线刷](#windows-线刷)。线刷可能覆盖数据及引导程序。不要把 4 MiB 引导备份直接覆盖到分区布局已变化的磁盘上。

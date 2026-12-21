@@ -4,8 +4,6 @@
 
 - Maintain one ImmortalWrt image for the OneCloud WS1608 (Amlogic S805).
   It runs as a single-port bypass router with OpenClash and the ARMv7 mihomo core.
-- Keep Redir-Host and Rule mode defaults. Preserve upstream OpenClash
-  subscription handling and let the user enable the service.
 - Preserve the default LAN address `192.168.1.250`, gateway `192.168.1.1`,
   and initial `root` / `password` login unless the task changes them.
   Preserve an existing password. Keep private credentials, subscription URLs,
@@ -19,8 +17,6 @@
   sysctl files for kernel parameters, and the platform hook for packet steering.
 - `target/linux/amlogic/` contains the board definition, kernel configuration,
   kernel patches and image layout. Keep schedutil as the default governor.
-- Preserve upstream LuCI pages, themes, layouts and interactions. Leave
-  dashboard selection to OpenClash and the user.
 - Prefer upstream configuration options. Keep necessary patches small,
   document their purpose, and update `scripts/check-patches.sh` alongside them.
 - Edit the source tree. Treat `openwrt/`, `out/` and `work/` as local build
