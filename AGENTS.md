@@ -12,13 +12,12 @@
 ## Where to make changes
 
 - `config/onecloud.config` selects packages. `config/versions.env` pins upstream
-  sources and binary checksums. The pinned ImmortalWrt feed selects LuCI.
+  sources and binary checksums. Use the pinned standalone ImageBuilder for every firmware build.
 - `files/` mirrors the firmware root. Use UCI defaults for first boot,
   sysctl files for kernel parameters, and the platform hook for packet steering.
-- `target/linux/amlogic/` contains the board definition, kernel configuration,
-  kernel patches and image layout. Keep schedutil as the default governor.
-- Prefer upstream configuration options. Keep necessary patches small,
-  document their purpose, and update `scripts/check-patches.sh` alongside them.
+- Board sources, kernel patches, patch checks and image layout live in the
+  separate OneCloudWrt/imagebuilder project. Keep schedutil as the
+  default governor. Do not fall back to a source build in this repository.
 - Edit the source tree. Treat `openwrt/`, `out/` and `work/` as local build
   or scratch directories.
 - Keep user documentation in Chinese and workflow labels and commits in English.

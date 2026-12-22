@@ -16,7 +16,6 @@ jobs:
           tar -xzf "$RUNNER_TEMP/lint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint"
       - run: |
-          shellcheck -e SC1091 scripts/*.sh files/usr/sbin/* files/etc/uci-defaults/* files/usr/libexec/platform/*.sh target/linux/amlogic/image/*.sh
+          shellcheck -e SC1091 scripts/*.sh files/usr/sbin/* files/etc/uci-defaults/* files/usr/libexec/platform/*.sh
           shellcheck -s bash -e SC2034 files/usr/lib/onecloud-disk.sh
       - run: python3 -m unittest discover -s tests -v
-      - run: bash scripts/check-patches.sh

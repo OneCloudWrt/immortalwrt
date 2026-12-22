@@ -2,15 +2,17 @@
 
 基于 **ImmortalWrt 25.12.2**，内置中文 LuCI、OpenClash 和 ARMv7 版 mihomo 核心，预设 **Redir-Host + 规则模式**。
 
-[下载固件](https://github.com/haoqianwei/onecloud-immortalwrt-emmc/releases) · [刷机指南](docs/flashing.md) · [常见问题](docs/flashing.md#恢复与排障) · [自定义构建](docs/building.md)
+[下载固件](https://github.com/OneCloudWrt/immortalwrt/releases) · [刷机指南](docs/flashing.md) · [常见问题](docs/flashing.md#恢复与排障) · [自定义构建](docs/building.md)
 
 - **国内分流**。中国大陆 IP 默认直连，GeoIP、GeoSite 和 CHNRoute 数据自动更新。
 - **S805 四核调优**。调频、收包和网卡中断分核运行，国内直连下载实测跑满宽带。
 - **单网口旁路由**。已配置 LAN 地址伪装，默认关闭 DHCP 和 IPv6 路由通告，由主路由统一分配地址。
 
+自定义固件统一使用[玩客云专用 ImageBuilder](https://github.com/OneCloudWrt/imagebuilder)。更新软件和配置请看[打包指南](docs/building.md)。
+
 ## 下载与刷机
 
-已在迅雷玩客云 WS1608（Amlogic S805，8 GB eMMC）上刷入并运行。在 [Releases](https://github.com/haoqianwei/onecloud-immortalwrt-emmc/releases) 的 **Assets** 中选择一个镜像，并下载 `sha256sums.txt`。
+已在迅雷玩客云 WS1608（Amlogic S805，8 GB eMMC）上刷入并运行。在 [Releases](https://github.com/OneCloudWrt/immortalwrt/releases) 的 **Assets** 中选择一个镜像，并下载 `sha256sums.txt`。
 
 | 启动方式 | 下载文件 | 刷写工具 |
 |---|---|---|

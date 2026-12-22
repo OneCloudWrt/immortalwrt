@@ -34,28 +34,9 @@ jobs:
           persist-credentials: false
       - run: bash scripts/dependencies.sh
       - run: python3 -m unittest discover -s tests
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/onecloud-dl
-          key: dl-${{ runner.os }}-${{ hashFiles('config/*') }}
-          restore-keys: |
-            dl-${{ runner.os }}-
-      - name: Install feeds and check firmware configuration
-        run: scripts/build.sh prepare
-      # Restore only after cloning into openwrt/ so the checkout starts empty.
-      - name: Restore compiler cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: openwrt/.ccache
-          key: ccache-v1-${{ runner.os }}-${{ runner.arch }}-meson8b-${{ hashFiles('openwrt/.config', 'config/versions.env', 'target/linux/amlogic/**') }}
-          restore-keys: |
-            ccache-v1-${{ runner.os }}-${{ runner.arch }}-meson8b-
-      - name: Compile firmware and package USB burn and raw disk images
+      - name: Assemble and verify firmware with ImageBuilder
         id: firmware
-        env:
-          CCACHE_MAXSIZE: 2G
-          CCACHE_COMPILERCHECK: content
-        run: scripts/build.sh compile
+        run: scripts/build.sh
       - name: Upload firmware images and build metadata
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
