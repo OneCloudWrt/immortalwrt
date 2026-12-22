@@ -12,7 +12,7 @@
 ## Where to make changes
 
 - `config/onecloud.config` selects packages. `config/versions.env` pins upstream
-  sources and binary checksums. Use the pinned standalone ImageBuilder for every firmware build.
+  sources and binary checksums. Use the pinned OneCloud ImageBuilder for every firmware build.
 - `files/` mirrors the firmware root. Use UCI defaults for first boot,
   sysctl files for kernel parameters, and the platform hook for packet steering.
 - Board sources, kernel patches, patch checks and image layout live in the

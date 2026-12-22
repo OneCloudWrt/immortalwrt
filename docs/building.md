@@ -2,27 +2,29 @@
 
 本项目只运行玩客云专用 ImageBuilder。工具包缺失、校验失败或软件包不兼容时，构建会停止，不会转入源码编译。
 
-## 首次准备
+## 快速开始
 
-1. 打开 [ImageBuilder 发布页](https://github.com/OneCloudWrt/imagebuilder/releases)。如果还没有工具包，在该仓库的 Actions 中手动运行 **Build OneCloud ImageBuilder**。
-2. 将同一份 Release 的标签和 `sha256sums.txt` 中的 64 位校验值填入本项目 `config/versions.env` 的 `IB_TAG` 和 `IB_SHA256`，并按发布的 `versions.env` 核对 ImmortalWrt 和内核版本。
-3. 之后在本项目的 Actions 中运行 **Build OneCloud ImmortalWrt eMMC Firmware**，填写管理地址和网关。IP 与网关必须是同一 /24 下不同的主机地址。
+仓库已锁定 [ImageBuilder ib-6.1](https://github.com/OneCloudWrt/imagebuilder/releases/tag/ib-6.1)。在本项目的 Actions 中运行 **Build OneCloud ImmortalWrt eMMC Firmware**，填写管理地址和网关。两者必须是同一 /24 下不同的主机地址。**在 main 分支运行会自动公开发布固件。**
+
+升级工具包时，从[同一份 Release](https://github.com/OneCloudWrt/imagebuilder/releases) 取标签和 `sha256sums.txt` 中 `imagebuilder.tar.zst` 的 SHA256，更新 `config/versions.env` 的 `IB_TAG` 和 `IB_SHA256`。构建从工具包内的 `versions.env` 读取上游版本、提交和内核版本。
 
 ## 日常更新
 
 | 要修改的内容 | 操作 |
 |---|---|
 | 网络参数、首次启动和运维脚本 | 修改 `files/` 下的对应文件 |
-| 添加或移除本地已有的软件包 | 编辑 `config/onecloud.config`，每行写一个包名。排除默认包时在名称前加减号，例如 `-dnsmasq` |
+| 添加或移除可用的软件包 | 编辑 `config/onecloud.config`，每行写一个包名。排除默认包时在名称前加减号，例如 `-dnsmasq` |
 | OpenClash | 更新 `OPENCLASH_TAG` 和官方 Release 中 APK 的 `OPENCLASH_SHA256` |
 | mihomo | 更新 `MIHOMO_VER` 和 Linux ARMv7 压缩文件的 `MIHOMO_SHA256` |
 | 内核、设备树、分区布局或缺少的依赖 | 在 ImageBuilder 项目更新并重新发布工具包，再更新本项目的版本和校验值 |
 
-不要混用不同内核 ABI 的 kmod。工具包提供本地 APK 仓库，新增的包及其依赖需要在工具包内可用。OpenClash 通过单独校验的官方 APK 加入本地仓库。
+不要混用不同内核 ABI 的 kmod。工具包只携带官方缺少的板级软件包，包括内核、驱动、部分运行库和 `autocore`。LuCI、中文语言包、`dnsmasq-full` 和普通软件从对应版本的 ImmortalWrt 官方 ARM 软件源联网安装。在线软件版本可能变化，以构建产物中的 `manifest.txt` 为准。
+
+OpenClash 从作者的 GitHub Release 下载。脚本校验 SHA256 后，用本次构建的临时密钥签名，再通过 `PACKAGES` 传入 APK 文件路径，避免误选 LuCI 源里的同名包。临时私钥随工作目录清理。
 
 ## 本地打包
 
-使用 Ubuntu 24.04 x86_64。仅安装依赖需要 sudo。先按上面的步骤锁定工具包，再在仓库根目录运行以下命令。
+使用 Ubuntu 24.04 x86_64。仅安装依赖需要 sudo。在仓库根目录运行以下命令。
 
 ```bash
 bash scripts/dependencies.sh
@@ -30,11 +32,13 @@ python3 -m unittest discover -s tests -v
 LAN_IP=192.168.1.250 LAN_GW=192.168.1.1 scripts/build.sh
 ```
 
+只想验证选包时，安装依赖后运行 `scripts/build.sh --check-packages`。它会联网执行 `make manifest`，在临时目录安装软件并核对关键包、内核和 OpenClash 版本，不下载 mihomo，也不生成镜像或改动 `out/`。
+
 每次构建都在独立临时目录解压工具包。再次打包前请移走之前的 `out/`。
 
 ## 配置和输出
 
-基于 ImmortalWrt `v25.12.2` 和 Linux `6.12.103`。安装 kmod 前请核对内核 ABI。
+ImmortalWrt 和 Linux 版本由所选 ImageBuilder 决定。安装 kmod 前请核对内核 ABI。
 
 ### 软件包与网络
 
@@ -56,7 +60,9 @@ LAN_IP=192.168.1.250 LAN_GW=192.168.1.1 scripts/build.sh
 
 ## GitHub Actions
 
-Push 和 PR 只运行 CI。手动构建会将完整的 `out/` 上传为 `firmware` Artifact，包含 `build-info.json` 和构建配置。`sha256sums.txt` 只校验两个压缩镜像。
+每次 Push 和 PR 都运行静态检查和单元测试。只有改动 `config/onecloud.config`、`config/versions.env`、`scripts/build.sh` 或 `.github/workflows/packages.yml` 时，才额外运行 **Check ImageBuilder packages** 联网验证选包。
+
+手动构建会将完整的 `out/` 上传为 `firmware` Artifact，包含 `build-info.json` 和构建配置。`sha256sums.txt` 只校验两个压缩镜像。
 
 仅 `main` 分支构建通过校验后自动发布 Release。工作流只上传 `*.burn.img.xz`、`*.img.gz` 和 `sha256sums.txt`。Release 说明公开本次构建的管理地址、网关和组件版本，并提供对应源码、许可证和构建记录的链接。
 

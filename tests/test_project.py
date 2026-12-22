@@ -42,23 +42,54 @@ class ProjectTests(unittest.TestCase):
         tools.mkdir()
         ib = self.tmp / "builder"
         (ib / "packages").mkdir(parents=True)
+        (ib / "packages/kernel-6.12.103~test-r1.apk").write_bytes(b"kernel")
         (ib / ".config").write_text(
-            "CONFIG_IB_STANDALONE=y\nCONFIG_USE_APK=y\n"
+            "CONFIG_SIGNATURE_CHECK=y\nCONFIG_USE_APK=y\n"
             "CONFIG_TARGET_amlogic_meson8b_DEVICE_thunder-onecloud=y\n"
             "CONFIG_TARGET_ROOTFS_EXT4FS=y\n")
+        (ib / "repositories").write_text("https://example.invalid/luci/packages.adb\n")
+        metadata = "IMMORTAL_TAG=v25.12.2\nIMMORTAL_COMMIT=" + "a" * 40 + "\nKERNEL_VERSION=6.12.103\n"
+        (ib / "versions.env").write_text(metadata)
+        apk = ib / "staging_dir/host/bin/apk"
+        apk.parent.mkdir(parents=True)
+        apk.write_text("""#!/bin/sh -e
+test "$1" = adbsign
+test "$3" = --sign
+test -s "$4"
+grep -qx 'test apk' "$5"
+echo signed > "$5"
+""")
+        apk.chmod(0o755)
         (ib / "Makefile").write_text("""
-image:
+_check_keys:
+\t@mkdir -p keys
+\t@echo key > keys/local-private-key.pem
+image manifest:
 \t@test "$(PROFILE)" = thunder-onecloud
-\t@test -s packages/luci-app-openclash-*.apk
+\t@echo index > packages/packages.adb
+\t@echo "$(MESSAGE)"
+\t@grep -qx signed "$(filter %.apk,$(PACKAGES))"
+\t@test -z "$(filter luci-app-openclash,$(PACKAGES))"
+\t@for pkg in $(filter-out -% %.apk,$(PACKAGES)); do echo "$$pkg - 1"; done > test.manifest
+\t@echo "luci-app-openclash - $$VERSION" >> test.manifest
+\t@echo "kernel - $$KERNEL~test-r1" >> test.manifest
+ifeq ($(MAKECMDGOALS),image)
 \t@test -x "$(FILES)/etc/openclash/core/clash_meta"
 \t@grep -q '192.168.1.250' "$(FILES)/etc/uci-defaults/99-onecloud-init"
 \t@mkdir -p bin/targets/amlogic/meson8b
-\t@for pkg in $(PACKAGES); do echo "$$pkg - $$VERSION"; done > bin/targets/amlogic/meson8b/test.manifest
-\t@echo "kernel - $$KERNEL~test-r1" >> bin/targets/amlogic/meson8b/test.manifest
+\t@cp test.manifest bin/targets/amlogic/meson8b/
+else
+\t@test -z "$(FILES)"
+\t@cat test.manifest
+endif
 """)
         archive = self.tmp / "imagebuilder.tar.zst"
-        subprocess.run(["tar", "-cf", "builder.tar", "builder"], cwd=self.tmp, check=True)
-        subprocess.run(["zstd", "-q", "builder.tar", "-o", archive], cwd=self.tmp, check=True)
+
+        def pack():
+            subprocess.run(["tar", "-cf", "builder.tar", "builder"], cwd=self.tmp, check=True)
+            subprocess.run(["zstd", "-fq", "builder.tar", "-o", archive], cwd=self.tmp, check=True)
+
+        pack()
         (self.tmp / "plugin").write_bytes(b"test apk")
         (self.tmp / "meta.gz").write_bytes(gzip.compress(b"test core"))
         stubs = {
@@ -82,12 +113,10 @@ for ext in img.gz burn.img.xz; do echo test > "$2/immortalwrt-onecloud-emmc.$ext
         version = next(line.split("=v")[1] for line in versions.read_text().splitlines()
                        if line.startswith("OPENCLASH_TAG="))
 
-        kernel = next(line.split("=")[1] for line in versions.read_text().splitlines()
-                      if line.startswith("KERNEL_VERSION="))
-
-        def run():
-            return subprocess.run(["bash", Path("scripts/build.sh").resolve()], cwd=self.tmp,
-                                  env=dict(PATH=f"{tools}:{os.environ['PATH']}", VERSION=version, KERNEL=kernel),
+        def run(*args, kernel="6.12.103", message="ok", plugin=version):
+            return subprocess.run(["bash", Path("scripts/build.sh").resolve(), *args], cwd=self.tmp,
+                                  env=dict(PATH=f"{tools}:{os.environ['PATH']}", VERSION=plugin,
+                                           KERNEL=kernel, MESSAGE=message),
                                   capture_output=True, text=True)
 
         with versions.open("a") as f:
@@ -101,9 +130,35 @@ for ext in img.gz burn.img.xz; do echo test > "$2/immortalwrt-onecloud-emmc.$ext
         self.assertNotEqual(run().returncode, 0)
         self.assertFalse((self.tmp / "out").exists())
         (self.tmp / "plugin").write_bytes(b"test apk")
+        self.assertNotEqual(run(message="ERROR: broken APK index").returncode, 0)
+        self.assertFalse((self.tmp / "out").exists())
+        result = run("--check-packages")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Expected OpenClash", run("--check-packages", plugin="0.1").stderr)
+        self.assertFalse((self.tmp / "out").exists())
         result = run()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.tmp / "out/sha256sums.txt").is_file())
+        self.assertIn(metadata, (self.tmp / "out/versions.env").read_text())
+        self.assertTrue((self.tmp / "out/onecloud-v25.12.2-local.img.gz").is_file())
+        shutil.rmtree(self.tmp / "out")
+        self.assertIn("Expected kernel", run(kernel="6.12.104").stderr)
+        self.assertIn("Expected kernel", run("--check-packages", kernel="6.12.103~other").stderr)
+
+        self.assertFalse((self.tmp / "out").exists())
+        (ib / "versions.env").write_text(metadata.replace("v25.12.2", "$(touch injected)"))
+        pack()
+        with versions.open("a") as f:
+            f.write(f"IB_SHA256={hashlib.sha256(archive.read_bytes()).hexdigest()}\n")
+        self.assertIn("Invalid ImageBuilder", run().stderr)
+        self.assertFalse((self.tmp / "injected").exists())
+
+        (ib / "versions.env").write_text(metadata)
+        (ib / "repositories").write_text("")
+        pack()
+        with versions.open("a") as f:
+            f.write(f"IB_SHA256={hashlib.sha256(archive.read_bytes()).hexdigest()}\n")
+        self.assertIn("Missing APK repositories", run().stderr)
 
     def test_bad_inputs(self):
         for ip in ("10.0.0.1", "10.0.0.255", "10.0.0.0", "10.0.1.2", "$(false)", "bad"):
