@@ -71,6 +71,19 @@ if [[ $target == image ]]; then
     mkdir -p "$core"
     gzip -dc "$tmp/meta.gz" > "$core/clash_meta"
     chmod 755 "$core/clash_meta"
+
+    # Upstream provides no APK. Install the four files from its package Makefile.
+    fetch "https://codeload.github.com/longzoe/luci-app-naive/tar.gz/$LUCI_NAIVE_COMMIT" \
+        "$tmp/naive.tar.gz" "$LUCI_NAIVE_SHA256"
+    naive="$tmp/luci-app-naive"
+    mkdir "$naive"
+    tar -xzf "$tmp/naive.tar.gz" --strip-components=2 -C "$naive" "luci-app-naive-$LUCI_NAIVE_COMMIT/luci-app-naive"
+    luci="$tmp/files/usr/lib/lua/luci"
+    mkdir -p "$luci/controller" "$luci/model/cbi/naive" "$tmp/files/etc/init.d" "$tmp/files/etc/config"
+    install -m 644 "$naive/luasrc/controller/naive.lua" "$luci/controller/"
+    install -m 644 "$naive/luasrc/model/cbi/naive/config.lua" "$luci/model/cbi/naive/"
+    install -m 755 "$naive/root/etc/init.d/naive" "$tmp/files/etc/init.d/"
+    install -m 600 "$naive/root/etc/config/naive" "$tmp/files/etc/config/"
 fi
 
 make -C "$ib" "$target" "${args[@]}" \
@@ -84,7 +97,7 @@ if [[ $target == manifest ]]; then
 else
     cp "$bin"/*.manifest "$manifest"
 fi
-for package in autocore ethtool kmod-tcp-bbr kmod-tun kmod-nft-tproxy dnsmasq-full luci-app-openclash; do
+for package in autocore ethtool kmod-tcp-bbr kmod-tun kmod-nft-tproxy dnsmasq-full luci-app-openclash naiveproxy luci-compat; do
     grep "^$package " "$manifest"
 done
 kernel=$(awk '$1=="kernel"{print $NF}' "$manifest")

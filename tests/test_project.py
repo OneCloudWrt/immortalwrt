@@ -75,6 +75,11 @@ image manifest:
 \t@echo "kernel - $$KERNEL~test-r1" >> test.manifest
 ifeq ($(MAKECMDGOALS),image)
 \t@test -x "$(FILES)/etc/openclash/core/clash_meta"
+\t@test -x "$(FILES)/etc/init.d/naive"
+\t@grep -qx upstream "$(FILES)/etc/init.d/naive"
+\t@test -s "$(FILES)/usr/lib/lua/luci/controller/naive.lua"
+\t@test -s "$(FILES)/usr/lib/lua/luci/model/cbi/naive/config.lua"
+\t@test -s "$(FILES)/etc/config/naive"
 \t@grep -q '192.168.1.250' "$(FILES)/etc/uci-defaults/99-onecloud-init"
 \t@mkdir -p bin/targets/amlogic/meson8b
 \t@cp test.manifest bin/targets/amlogic/meson8b/
@@ -92,10 +97,19 @@ endif
         pack()
         (self.tmp / "plugin").write_bytes(b"test apk")
         (self.tmp / "meta.gz").write_bytes(gzip.compress(b"test core"))
+        source = "luci-app-naive-test"
+        naive = self.tmp / source / "luci-app-naive"
+        for rel in ("luasrc/controller/naive.lua", "luasrc/model/cbi/naive/config.lua",
+                    "root/etc/init.d/naive", "root/etc/config/naive"):
+            path = naive / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("upstream\n")
+        shutil.make_archive(str(self.tmp / "naive"), "gztar", self.tmp, source)
         stubs = {
             "bin/git": 'test "$1" = rev-parse; echo project',
             "bin/curl": """
 case "$4" in
+    */longzoe/luci-app-naive/tar.gz/test) cp naive.tar.gz "$6" ;;
     */imagebuilder.tar.zst) cp imagebuilder.tar.zst "$6" ;;
     */luci-app-openclash-*.apk) cp plugin "$6" ;;
     */mihomo-linux-armv7-*.gz) cp meta.gz "$6" ;;
@@ -120,10 +134,11 @@ for ext in img.gz burn.img.xz; do echo test > "$2/immortalwrt-onecloud-emmc.$ext
                                   capture_output=True, text=True)
 
         with versions.open("a") as f:
-            f.write("\nIB_TAG=test\nIB_SHA256=\n")
+            f.write("\nIB_TAG=test\nLUCI_NAIVE_COMMIT=test\nIB_SHA256=\n")
         self.assertIn("Set IB_TAG", run().stderr)
         with versions.open("a") as f:
             for key, name in (("IB", archive), ("OPENCLASH", self.tmp / "plugin"),
+                              ("LUCI_NAIVE", self.tmp / "naive.tar.gz"),
                               ("MIHOMO", self.tmp / "meta.gz")):
                 f.write(f"{key}_SHA256={hashlib.sha256(name.read_bytes()).hexdigest()}\n")
         (self.tmp / "plugin").write_bytes(b"corrupt")
