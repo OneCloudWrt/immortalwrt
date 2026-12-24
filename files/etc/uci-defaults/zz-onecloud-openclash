@@ -7,6 +7,7 @@ uci -q batch <<'EOF' || exit 1
 set openclash.config.en_mode='redir-host'
 set openclash.config.operation_mode='redir-host'
 set openclash.config.enable_redirect_dns='2'
+set openclash.config.router_self_proxy='0'
 set openclash.config.disable_quic_go_gso='1'
 set openclash.config.skip_proxy_address='1'
 set openclash.config.china_ip_route='1'

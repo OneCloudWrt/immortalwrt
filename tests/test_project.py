@@ -314,6 +314,7 @@ logger() { echo "$*" >&2; }
         for key in ("operation_mode", "en_mode"):
             self.assertIn(f"set openclash.config.{key}='redir-host'", oc_log)
         self.assertIn("set openclash.config.enable_redirect_dns='2'", oc_log)
+        self.assertIn("set openclash.config.router_self_proxy='0'", oc_log)
         self.assertIn("set openclash.config.enable_meta_sniffer='1'", oc_log)
         self.assertIn("set openclash.config.enable_meta_sniffer_pure_ip='1'", oc_log)
         self.assertNotIn("set openclash.config.enable_meta_sniffer_custom=", oc_log)

@@ -45,7 +45,7 @@ ImmortalWrt 和 Linux 版本由所选 ImageBuilder 决定。安装 kmod 前请�
 - 官方 `autocore` 的 `/sbin/cpuinfo` 读取 `thermal_zone0`，LuCI 通过 `getCPUInfo` 在“架构”栏显示温度。
 - 内置 `dnsmasq-full`、TProxy 和 TUN。单网口 `eth0` 默认关闭 DHCPv4、DHCPv6、RA 和流卸载，上游 DNS 为 `223.5.5.5`、`119.29.29.29`。
 - 单网口旁路由默认关闭 IPv4 ICMP Redirect 和 FullCone，启用 LAN 地址伪装、BBR 和 `fq_codel`。Socket 缓冲上限为 7.5 MB。
-- `files/etc/uci-defaults/zz-onecloud-openclash` 预置防火墙直转 DNS（`enable_redirect_dns=2`）、绕过服务器地址（`skip_proxy_address=1`）、域名嗅探和 Geo/CHNRoute 自动更新，默认使用 Redir-Host。
+- `files/etc/uci-defaults/zz-onecloud-openclash` 默认使用 Redir-Host，关闭路由本机代理（`router_self_proxy=0`），启用防火墙直转 DNS（`enable_redirect_dns=2`）、绕过服务器地址（`skip_proxy_address=1`）、域名嗅探和 Geo/CHNRoute 自动更新。
 
 ### 调频与收包
 
