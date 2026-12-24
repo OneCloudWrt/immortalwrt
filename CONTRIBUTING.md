@@ -7,7 +7,7 @@
 ```bash
 python3 -m unittest discover -s tests -v
 shellcheck -e SC1091 scripts/*.sh files/usr/sbin/* files/etc/uci-defaults/* files/usr/libexec/platform/*.sh
-shellcheck -s busybox -e SC1091 files/lib/upgrade/platform.sh
+shellcheck -s dash -e SC1091,SC3040 files/lib/upgrade/platform.sh
 shellcheck -s bash -e SC2034 files/usr/lib/onecloud-disk.sh
 actionlint
 ```

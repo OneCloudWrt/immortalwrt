@@ -3,7 +3,7 @@
 # shellcheck disable=SC2034
 REQUIRE_IMAGE_METADATA=1
 ONECLOUD_ROOT_BYTES=$((512 * 1024 * 1024))
-ONECLOUD_TOOLS="sha256sum cmp e2fsck resize2fs head strings"
+ONECLOUD_TOOLS="gunzip sha256sum cmp e2fsck resize2fs head strings"
 RAMFS_COPY_BIN="${RAMFS_COPY_BIN:-} $ONECLOUD_TOOLS"
 RAMFS_COPY_DATA="${RAMFS_COPY_DATA:-} /usr/lib/onecloud-disk.sh"
 
@@ -66,10 +66,10 @@ sysupgrade-thunder_onecloud/uImage" ] || die "Expected a OneCloud sysupgrade.tar
 onecloud_check_root() {
     local dir="$1" count magic
     # Bound decompression and propagate gzip CRC errors even at the expected size.
-    count=$(set -o pipefail; zcat < "$dir/rootfs.gz" | head -c "$((ONECLOUD_ROOT_BYTES + 1))" | wc -c) ||
+    count=$(set -o pipefail; gunzip -c < "$dir/rootfs.gz" | head -c "$((ONECLOUD_ROOT_BYTES + 1))" | wc -c) ||
         die "Invalid gzip stream"
     [ "$count" -eq "$ONECLOUD_ROOT_BYTES" ] || die "Wrong root image size"
-    magic=$(set +o pipefail; zcat < "$dir/rootfs.gz" | dd bs=1 skip=1080 count=2 2>/dev/null | hexdump -n 2 -e '2/1 "%02x"')
+    magic=$(set +o pipefail; gunzip -c < "$dir/rootfs.gz" | dd bs=1 skip=1080 count=2 2>/dev/null | hexdump -n 2 -e '2/1 "%02x"')
     [ "$magic" = 53ef ] || die "Invalid ext4 image"
 }
 
@@ -149,9 +149,9 @@ onecloud_flash() {
         cmp "$dir/$file" "$dir/boot/$file.new"
     done
     sync
-    zcat < "$dir/rootfs.gz" | dd of="$root" bs=1M iflag=fullblock count="$((ONECLOUD_ROOT_BYTES / 1048576))" conv=fsync
+    gunzip -c < "$dir/rootfs.gz" | dd of="$root" bs=1M iflag=fullblock count="$((ONECLOUD_ROOT_BYTES / 1048576))" conv=fsync
     # Compare the raw image before any filesystem metadata changes.
-    zcat < "$dir/rootfs.gz" | cmp -s -n "$ONECLOUD_ROOT_BYTES" - "$root"
+    gunzip -c < "$dir/rootfs.gz" | cmp -s -n "$ONECLOUD_ROOT_BYTES" - "$root"
     e2fsck -fp "$root" || [ "$?" = 1 ] || die "Root filesystem check failed"
     resize2fs "$root"
     mount -t ext4 "$root" "$dir/root"

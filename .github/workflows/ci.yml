@@ -17,7 +17,7 @@ jobs:
           "$RUNNER_TEMP/actionlint"
       - run: |
           shellcheck -e SC1091 scripts/*.sh files/usr/sbin/* files/etc/uci-defaults/* files/usr/libexec/platform/*.sh
-          shellcheck -s busybox -e SC1091 files/lib/upgrade/platform.sh
+          shellcheck -s dash -e SC1091,SC3040 files/lib/upgrade/platform.sh
           shellcheck -s bash -e SC2034 files/usr/lib/onecloud-disk.sh
       - name: Install BusyBox for upgrade tests
         run: command -v busybox || (sudo apt-get update && sudo apt-get install -y busybox-static)
