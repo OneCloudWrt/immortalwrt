@@ -1,5 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# Set default root password to "password" only when unset on first boot
+if grep -q '^root::' /etc/shadow 2>/dev/null; then
+    (echo password; sleep 1; echo password) | passwd root >/dev/null || exit 1
+fi
+
+[ -f /sysupgrade.tgz ] && exit 0
 # uci-defaults is sourced by the boot service. Propagate errors for retries.
 zone=$(uci -q show firewall | sed -n "s/^firewall\.\([^.=]*\)\.name='lan'$/\1/p")
 [ -n "$zone" ] && [ "$(uci -q get "firewall.$zone")" = zone ] || exit 1
@@ -40,9 +46,4 @@ uci set "firewall.$zone.mtu_fix=1" || exit 1
 for package in system network dhcp firewall; do
     uci commit "$package" || exit 1
 done
-
-# Set default root password to "password" only when unset on first boot
-if grep -q '^root::' /etc/shadow 2>/dev/null; then
-    (echo password; sleep 1; echo password) | passwd root >/dev/null || exit 1
-fi
 exit 0

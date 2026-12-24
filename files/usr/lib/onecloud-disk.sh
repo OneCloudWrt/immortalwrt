@@ -28,3 +28,36 @@ check_layout() {
         case "$(cat "$entry")" in 1|2) ;; *) die "Extra partition: $entry" ;; esac
     done
 }
+
+# Shared by installation and sysupgrade. Mount policy depends on the caller.
+check_emmc() {
+    local sys=/sys/class/block/mmcblk1 expected_cid="$1" sectors="$2"
+    if [ ! -b /dev/mmcblk1 ] || [ "$(cat "$sys/device/type")" != MMC ] ||
+       [ "$(cat "$sys/removable")" != 0 ] || [ "$(cat "$sys/ro")" != 0 ]; then
+        die "Expected writable internal MMC."
+    fi
+    [ "${#expected_cid}" = 32 ] || die "Missing eMMC CID."
+    [ "$(cat "$sys/device/cid")" = "$expected_cid" ] || die "Target changed."
+    [ "$sectors" -ge 13000000 ] || die "Small eMMC."
+    [ "$sectors" -le 17000000 ] || die "Large eMMC."
+    [ "$(cat "$sys/size")" = "$sectors" ] || die "Target size changed."
+    check_layout mmcblk1
+}
+
+read_emmc_geometry() {
+    local sys=/sys/class/block/mmcblk1
+    p1_start=$(cat "$sys/mmcblk1p1/start")
+    p1_size=$(cat "$sys/mmcblk1p1/size")
+    p2_start=$(cat "$sys/mmcblk1p2/start")
+    p2_size=$(cat "$sys/mmcblk1p2/size")
+}
+
+# The pinned U-Boot reserves 16 MiB, manual repartitioning reserves 108 MiB.
+check_emmc_geometry() {
+    case "$p1_start:$p1_size:$p2_start" in
+        32768:524288:557056|221184:524288:745472) ;;
+        *) die "Unsupported eMMC layout." ;;
+    esac
+    [ "$p2_size" -gt 0 ] || die "Invalid root partition size."
+    [ $((p2_start + p2_size)) -le "$1" ] || die "Root partition exceeds eMMC bounds."
+}

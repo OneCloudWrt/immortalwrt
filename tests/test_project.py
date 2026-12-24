@@ -116,7 +116,7 @@ case "$4" in
     *) exit 1 ;;
 esac""",
             "scripts/pack-emmc-burn.sh": """
-for ext in img.gz burn.img.xz; do echo test > "$2/immortalwrt-onecloud-emmc.$ext"; done
+for ext in img.gz burn.img.xz sysupgrade.tar; do echo test > "$2/immortalwrt-onecloud-emmc.$ext"; done
 """,
         }
         for name, body in stubs.items():
@@ -214,6 +214,8 @@ esac
         init_script = Path("files/etc/uci-defaults/99-onecloud-init").read_text().replace(
             "/etc/shadow", str(shadow)
         )
+        backup = self.tmp / "sysupgrade.tgz"
+        init_script = init_script.replace("/sysupgrade.tgz", str(backup))
         log = self.tmp / "log"
         pass_log = self.tmp / "pass.log"
         for fail in ("0", "1"):
@@ -240,6 +242,15 @@ esac
                                          LOG=str(log), PASS_LOG=str(pass_log), FAIL="0"))
         self.assertEqual(result.returncode, 0)
         self.assertEqual(pass_log.read_text(), "")
+
+        backup.touch()
+        log.write_text("")
+        shadow.write_text("root:::0:99999:7:::\n")
+        subprocess.run(["sh", "-c", init_script], check=True,
+                       env=dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin",
+                                LOG=str(log), PASS_LOG=str(pass_log)))
+        self.assertEqual(pass_log.read_text(), "passwd root\npassword\npassword\n")
+        self.assertEqual(log.read_text(), "")
 
     def test_packet_steering(self):
         rxq = self.tmp / "sys/class/net/eth0/queues/rx-0"
@@ -332,7 +343,7 @@ logger() { echo "$*" >&2; }
             if not path.exists():
                 path.symlink_to(shutil.which(tool))
         sys = self.tmp / "sys/class/block/mmcblk1"
-        for f, val in {"device/cid": "abc", "device/type": device_type, "dev": "179:32",
+        for f, val in {"device/cid": "a"*32, "removable": "0", "device/type": device_type, "dev": "179:32",
                        "ro": "0", "size": disk_size, "mmcblk1p1/start": boot_start,
                        "mmcblk1p1/size": "524288", "mmcblk1p2/start": root_start,
                        "mmcblk1p2/size": root_size}.items():
@@ -368,7 +379,7 @@ resize2fs() { record resize2fs; }
                 .replace("/proc/self/mountinfo", str(self.tmp / "mountinfo"))
                 .replace("/proc/swaps", str(self.tmp / "swaps"))
                 .replace("/tmp/onecloud-", str(self.tmp / "onecloud-"))
-                .replace("-b $", "-n $"))
+                .replace("-b /dev/mmcblk1 ", "-n /dev/mmcblk1 ").replace("-b $", "-n $"))
         return subprocess.run(["/bin/bash", "-c", body, "test", *args], capture_output=True,
                               text=True, env={"PATH": str(tools), "LOG": str(self.tmp / "writes"),
                                               "MISSING": str(int(missing)), "FAIL": command_fail})

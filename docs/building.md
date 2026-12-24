@@ -62,8 +62,8 @@ ImmortalWrt 和 Linux 版本由所选 ImageBuilder 决定。安装 kmod 前请�
 
 每次 Push 和 PR 都运行静态检查和单元测试。只有改动 `config/onecloud.config`、`config/versions.env`、`scripts/build.sh` 或 `.github/workflows/packages.yml` 时，才额外运行 **Check ImageBuilder packages** 联网验证选包。
 
-手动构建会将完整的 `out/` 上传为 `firmware` Artifact，包含 `build-info.json` 和构建配置。`sha256sums.txt` 只校验两个压缩镜像。
+手动构建会将完整的 `out/` 上传为 `firmware` Artifact，包含 `build-info.json` 和构建配置。`sha256sums.txt` 校验线刷镜像、外置镜像和 LuCI 升级包。
 
-仅 `main` 分支构建通过校验后自动发布 Release。工作流只上传 `*.burn.img.xz`、`*.img.gz` 和 `sha256sums.txt`。Release 说明公开本次构建的管理地址、网关和组件版本，并提供对应源码、许可证和构建记录的链接。
+仅 `main` 分支构建通过校验后自动发布 Release。工作流只上传 `*.burn.img.xz`、`*.img.gz`、`*.sysupgrade.tar` 和 `sha256sums.txt`。Release 说明公开本次构建的管理地址、网关和组件版本，并提供对应源码、许可证和构建记录的链接。
 
 标签包含工作流运行编号和重试次数，例如 `v25.12.2-r42.1`。本地构建默认使用 `v25.12.2-local`。

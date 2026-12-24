@@ -2,11 +2,13 @@
 # Package compiled OpenWrt/ImmortalWrt raw eMMC image into:
 #   1) Amlogic USB Burning Tool flashable image (*.burn.img.xz) using hzyitc/u-boot + hzyitc/AmlImg
 #   2) Compressed raw disk image (*.img.gz) for dd / USB / SD flashing
+#   3) LuCI sysupgrade archive for existing eMMC installations
 
 set -euo pipefail
 
 BIN_DIR="${1:-openwrt/bin/targets/amlogic/meson8b}"
 OUT_DIR="${2:-out}"
+fwtool=$(realpath "${3:-openwrt/staging_dir/host/bin/fwtool}")
 
 . config/versions.env
 AMLIMG_URL="https://github.com/hzyitc/AmlImg/releases/download/${AMLIMG_VER}/AmlImg_${AMLIMG_VER}_linux_amd64"
@@ -61,6 +63,28 @@ if grep -q '__LAN_' "$WORK_DIR/init"; then exit 1; fi
 debugfs -R "stat /etc/openclash/core/clash_meta" "$root" | grep -Eq 'Mode: +0?755'
 debugfs -R "dump /etc/openclash/core/clash_meta $WORK_DIR/meta" "$root"
 readelf -h "$WORK_DIR/meta" | grep -Eq 'Machine: +ARM$'
+debugfs -R "dump /lib/upgrade/platform.sh $WORK_DIR/platform.sh" "$root"
+cmp files/lib/upgrade/platform.sh "$WORK_DIR/platform.sh"
+(
+    # Exercise the same package checks LuCI will run before publishing.
+    . files/usr/lib/onecloud-disk.sh
+    . files/lib/upgrade/platform.sh
+    cd "$WORK_DIR"
+    pigz -n -9 -c rootfs > rootfs.gz
+    sha256sum boot.scr uImage dtb rootfs.gz > CONTROL
+    tar --format=ustar --transform='s,^,sysupgrade-thunder_onecloud/,' \
+        -cf sysupgrade.tar CONTROL boot.scr uImage dtb rootfs.gz
+    echo '{"metadata_version":"1.1","compat_version":"1.0","supported_devices":["thunder,onecloud"]}' > metadata.json
+    "$fwtool" -I metadata.json sysupgrade.tar
+    "$fwtool" -i extracted.json sysupgrade.tar
+    cmp metadata.json extracted.json
+    mkdir validate
+    onecloud_unpack sysupgrade.tar validate
+    onecloud_check_root validate
+    gzip -dc validate/rootfs.gz | cmp - rootfs
+)
+mv "$WORK_DIR/sysupgrade.tar" "$OUT_DIR/immortalwrt-onecloud-emmc.sysupgrade.tar"
+
 img2simg "$boot" "$WORK_DIR/burn/boot.simg"
 img2simg "$root" "$WORK_DIR/burn/rootfs.simg"
 

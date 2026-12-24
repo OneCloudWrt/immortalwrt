@@ -16,12 +16,15 @@
 
 | 启动方式 | 下载文件 | 刷写工具 |
 |---|---|---|
+| 已支持原生升级的 eMMC 系统 | `*.sysupgrade.tar` | [LuCI 备份与升级](docs/online-upgrade.md) |
 | 内置 eMMC | `*.burn.img.xz` | [USB Burning Tool（Windows）](docs/flashing.md#windows-线刷) |
 | U 盘或 TF 卡（需兼容 U-Boot） | `*.img.gz` | [balenaEtcher](docs/flashing.md#外置介质启动) |
 
 **线刷会覆盖 eMMC 上的系统和引导程序。** 请先备份数据、准备恢复镜像并[校验下载](docs/flashing.md#校验下载)。不要将 `*.img.gz` 直接写入 eMMC。
 
 外置系统可[迁移到 eMMC](docs/flashing.md#迁移到-emmc)。根分区初始镜像为 512 MiB，使用剩余空间见[扩容指南](docs/flashing.md#扩容)。
+
+旧版固件缺少升级入口时，先按[首次接入说明](docs/online-upgrade.md)安装平台脚本。原生升级尚待实机刷写验证。
 
 ## 首次登录
 

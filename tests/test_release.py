@@ -13,8 +13,8 @@ class ReleaseTests(unittest.TestCase):
             out = Path(tmp) / "out"
             out.mkdir()
             tag = "v25.12.2-r42.1"
-            images = [f"onecloud-{tag}.{ext}" for ext in ("burn.img.xz", "img.gz")]
-            for ext in ("burn.img.xz", "img.gz", "txt"):
+            images = [f"onecloud-{tag}.{ext}" for ext in ("burn.img.xz", "img.gz", "sysupgrade.tar")]
+            for ext in ("burn.img.xz", "img.gz", "sysupgrade.tar", "txt"):
                 (out / f"immortalwrt-onecloud-emmc.{ext}").write_text(ext)
             (out / "build-info.json").write_text(json.dumps(dict(
                 tag=tag, kernel="6.12.103", mihomo="v1.19.35", openclash="test",

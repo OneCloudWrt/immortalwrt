@@ -114,7 +114,7 @@ if [[ $target == manifest ]]; then exit 0; fi
 
 mkdir out
 cp "$manifest" out/manifest.txt
-scripts/pack-emmc-burn.sh "$bin" out
+scripts/pack-emmc-burn.sh "$bin" out "$ib/staging_dir/host/bin/fwtool"
 cp "$ib/.config" out/config.txt
 cp config/onecloud.config out/packages.txt
 cat config/versions.env "$ib/versions.env" > out/versions.env
@@ -129,9 +129,11 @@ jq -n --arg project "$(git rev-parse HEAD)" --arg upstream "$IMMORTAL_COMMIT" \
       lan_ip:$ip, gateway:$gw, built_at:$built}' > out/build-info.json
 (
     cd out
-    for ext in burn.img.xz img.gz; do
+    images=()
+    for ext in burn.img.xz img.gz sysupgrade.tar; do
+        images+=("onecloud-$tag.$ext")
         mv "immortalwrt-onecloud-emmc.$ext" "onecloud-$tag.$ext"
     done
-    sha256sum "onecloud-$tag.burn.img.xz" "onecloud-$tag.img.gz" > sha256sums.txt
+    sha256sum "${images[@]}" > sha256sums.txt
     sha256sum -c sha256sums.txt
 )
