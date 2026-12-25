@@ -85,11 +85,7 @@ for package in system dhcp firewall network; do
     uci commit "$package" || exit 1
 done
 
-# Disable unused IPv6 DHCP/RA daemon and the duplicate naiveproxy init script
-# (luci-app-naive manages /usr/bin/naive via /etc/init.d/naive).
-for svc in odhcpd naiveproxy; do
-    if [ -x "/etc/init.d/$svc" ]; then
-        "/etc/init.d/$svc" disable || exit 1
-    fi
-done
+if [ -x /etc/init.d/odhcpd ]; then
+    /etc/init.d/odhcpd disable || exit 1
+fi
 exit 0

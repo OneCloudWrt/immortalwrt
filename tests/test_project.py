@@ -78,11 +78,6 @@ image manifest:
 ifeq ($(MAKECMDGOALS),image)
 \t@test "$(ROOTFS_PARTSIZE)" = 128
 \t@test ! -e "$(FILES)/etc/openclash/core/clash_meta"
-\t@test -x "$(FILES)/etc/init.d/naive"
-\t@grep -qx upstream "$(FILES)/etc/init.d/naive"
-\t@test -s "$(FILES)/usr/lib/lua/luci/controller/naive.lua"
-\t@test -s "$(FILES)/usr/lib/lua/luci/model/cbi/naive/config.lua"
-\t@test -s "$(FILES)/etc/config/naive"
 \t@grep -q '192.168.1.250' "$(FILES)/etc/uci-defaults/99-onecloud-init"
 \t@mkdir -p bin/targets/amlogic/meson8b
 \t@cp test.manifest bin/targets/amlogic/meson8b/
@@ -99,19 +94,10 @@ endif
 
         pack()
         (self.tmp / "plugin").write_bytes(b"test apk")
-        source = "luci-app-naive-test"
-        naive = self.tmp / source / "luci-app-naive"
-        for rel in ("luasrc/controller/naive.lua", "luasrc/model/cbi/naive/config.lua",
-                    "root/etc/init.d/naive", "root/etc/config/naive"):
-            path = naive / rel
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("upstream\n")
-        shutil.make_archive(str(self.tmp / "naive"), "gztar", self.tmp, source)
         stubs = {
             "bin/git": 'test "$1" = rev-parse; echo project',
             "bin/curl": """
 case "$4" in
-    */longzoe/luci-app-naive/tar.gz/test) cp naive.tar.gz "$6" ;;
     */imagebuilder.tar.zst) cp imagebuilder.tar.zst "$6" ;;
     */luci-app-openclash-*.apk) cp plugin "$6" ;;
     *) exit 1 ;;
@@ -135,11 +121,10 @@ for ext in img.gz burn.img.xz sysupgrade.tar; do echo test > "$2/immortalwrt-one
                                   capture_output=True, text=True)
 
         with versions.open("a") as f:
-            f.write("\nIB_TAG=test\nLUCI_NAIVE_COMMIT=test\nIB_SHA256=\n")
+            f.write("\nIB_TAG=test\nIB_SHA256=\n")
         self.assertIn("Set IB_TAG", run().stderr)
         with versions.open("a") as f:
-            for key, name in (("IB", archive), ("OPENCLASH", self.tmp / "plugin"),
-                              ("LUCI_NAIVE", self.tmp / "naive.tar.gz")):
+            for key, name in (("IB", archive), ("OPENCLASH", self.tmp / "plugin")):
                 f.write(f"{key}_SHA256={hashlib.sha256(name.read_bytes()).hexdigest()}\n")
         (self.tmp / "plugin").write_bytes(b"corrupt")
         self.assertNotEqual(run().returncode, 0)
@@ -216,10 +201,9 @@ esac
         initd = self.tmp / "init.d"
         initd.mkdir()
         svc_log = self.tmp / "svc.log"
-        for svc in ("odhcpd", "naiveproxy"):
-            script_path = initd / svc
-            script_path.write_text(f'#!/bin/sh\necho "{svc} $*" >> "$SVC_LOG"\n')
-            script_path.chmod(0o755)
+        script_path = initd / "odhcpd"
+        script_path.write_text('#!/bin/sh\necho "odhcpd $*" >> "$SVC_LOG"\n')
+        script_path.chmod(0o755)
         shadow = self.tmp / "shadow"
         init_script = Path("files/etc/uci-defaults/99-onecloud-init").read_text().replace(
             "/etc/shadow", str(shadow)
@@ -261,8 +245,7 @@ esac
                 self.assertIn("set firewall.lan6_drop.family=ipv6", recorded)
                 self.assertIn("set firewall.lan6_drop.target=DROP", recorded)
                 self.assertEqual(pass_log.read_text(), "passwd root\npassword\npassword\n")
-                self.assertEqual(svc_log.read_text().splitlines(),
-                                 ["odhcpd disable", "naiveproxy disable"])
+                self.assertEqual(svc_log.read_text().splitlines(), ["odhcpd disable"])
         log.write_text("")
         pass_log.write_text("")
         shadow.write_text("root:$5$salt$hash:0:99999:7:::\n")

@@ -7,8 +7,6 @@ OneCloud ImmortalWrt eMMC
 - OneCloud ImageBuilder https://github.com/OneCloudWrt/imagebuilder
 - ImmortalWrt https://github.com/immortalwrt/immortalwrt
 - LuCI https://github.com/immortalwrt/luci
-- luci-app-naive https://github.com/longzoe/luci-app-naive
-- NaiveProxy https://github.com/klzgrad/naiveproxy
 - OpenClash https://github.com/vernesong/OpenClash
 - Linux https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
 - U-Boot https://github.com/hzyitc/u-boot

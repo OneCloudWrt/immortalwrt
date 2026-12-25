@@ -47,10 +47,20 @@
 
 ## 配置 OpenClash 和客户端
 
-将玩客云接入主路由的 LAN 口，电脑恢复自动获取 IP。固件不预装 mihomo。首次启动 OpenClash 时若缺少核心，插件会尝试联网下载。若下载失败，可在插件中手动上传 Linux ARMv7 版 mihomo 核心。
+将玩客云接入主路由的 LAN 口，电脑恢复自动获取 IP。固件不预装 mihomo。首次启动 OpenClash 时若缺少核心，插件会尝试联网下载。若下载失败，可[手动更新核心](#更新-mihomo)。
 
 订阅入口在 **服务 → OpenClash → 配置订阅**。
 
 需要分流的设备将 **IPv4 网关和 DNS** 都设为玩客云的地址（默认 `192.168.1.250`）。使用 IPv6 代理节点时，请保留主路由 LAN 侧 IPv6。OpenClash 默认不向客户端返回 AAAA 记录，但终端仍可从主路由获取 IPv6 地址。若要避免终端经主路由直连 IPv6，可在分流设备上关闭 IPv6。可在 OpenClash 的连接页面核对该设备的流量。
+
+### 更新 mihomo
+
+如需指定稳定版，先确认已[扩容](docs/flashing.md#扩容)，再下载 [mihomo v1.19.36（Linux ARMv7）](https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-armv7-v1.19.36.gz)。若已有更新版本，无需降级。
+
+在电脑上核对压缩包的 SHA256，确认与下方一致后，在 **OpenClash → 配置管理** 中选择 Meta 核心并上传 `.gz` 文件。重启 OpenClash 后检查运行中的核心版本。
+
+```text
+e280af3d2ddec6b0d9d41d11c3369cd5e12104668750c1f044ec62375192df6c
+```
 
 [贡献指南](CONTRIBUTING.md) · [安全反馈](SECURITY.md) · [许可证](LICENSE) · [上游项目及致谢](NOTICE)

@@ -42,7 +42,7 @@ ImmortalWrt 和 Linux 版本由所选 ImageBuilder 决定。安装 kmod 前请�
 ### 软件包与网络
 
 - 官方 `autocore` 的 `/sbin/cpuinfo` 读取 `thermal_zone0`，LuCI 通过 `getCPUInfo` 在“架构”栏显示温度。
-- 内置 `dnsmasq-full`、TProxy 和 TUN。单网口 `eth0` 默认关闭 DHCPv4 和 DHCPv6 服务、RA、流卸载、`odhcpd` 和多余的 `naiveproxy` 服务，清理未使用的 ULA 前缀，上游 DNS 为 `223.5.5.5`、`119.29.29.29`。
+- 内置 `dnsmasq-full`、TProxy 和 TUN。单网口 `eth0` 默认关闭 DHCPv4 和 DHCPv6 服务、RA、流卸载和 `odhcpd` 服务，清理未使用的 ULA 前缀，上游 DNS 为 `223.5.5.5`、`119.29.29.29`。
 - `lan6` 通过 `@lan` 获取 IPv6 地址和默认路由，不请求下游前缀，不采用上游 DNS。LAN 侧 IPv6 入站仅允许必要的 DHCPv6、ICMPv6 和已建立连接的返回流量。管理请使用 IPv4。
 - 单网口旁路由默认关闭 IPv4 ICMP Redirect 和 FullCone，启用 LAN 地址伪装、BBR、`fq_codel` 和 TCP MTU 探测（`tcp_mtu_probing=1`），已建立 TCP 连接跟踪超时设为 3600 秒，Socket 缓冲上限为 7.5 MB，RFS 全局表与单队列流表统一为 4096。
 - `files/etc/uci-defaults/zz-onecloud-openclash` 默认使用 Redir-Host，关闭路由本机代理（`router_self_proxy=0`）和仅允许内网检测（`intranet_allowed=0`，避免无 WAN 口告警），不覆写 `geodata_loader`（`0`，以配置文件为准），启用 IPv6 代理、防火墙直转 DNS（`enable_redirect_dns=2`）、绕过服务器地址（`skip_proxy_address=1`）、域名嗅探和错峰的 Geo/CHNRoute 自动更新（周一 2–5 点）。
