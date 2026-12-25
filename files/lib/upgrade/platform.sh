@@ -3,7 +3,7 @@
 # shellcheck disable=SC2034
 REQUIRE_IMAGE_METADATA=1
 ONECLOUD_ROOT_BYTES=$((512 * 1024 * 1024))
-ONECLOUD_TOOLS="gunzip sha256sum cmp e2fsck resize2fs head strings"
+ONECLOUD_TOOLS="gunzip sha256sum cmp e2fsck resize2fs strings"
 RAMFS_COPY_BIN="${RAMFS_COPY_BIN:-} $ONECLOUD_TOOLS"
 RAMFS_COPY_DATA="${RAMFS_COPY_DATA:-} /usr/lib/onecloud-disk.sh"
 
@@ -63,14 +63,27 @@ sysupgrade-thunder_onecloud/uImage" ] || die "Expected a OneCloud sysupgrade.tar
     done
 }
 
-onecloud_check_root() {
-    local dir="$1" count magic
-    # Bound decompression and propagate gzip CRC errors even at the expected size.
-    count=$(set -o pipefail; gunzip -c < "$dir/rootfs.gz" | head -c "$((ONECLOUD_ROOT_BYTES + 1))" | wc -c) ||
-        die "Invalid gzip stream"
-    [ "$count" -eq "$ONECLOUD_ROOT_BYTES" ] || die "Wrong root image size"
+# Fast header and trailer check for procd's synchronous preflight.
+# Full 512 MiB decompression would exceed S805 meson_wdt's 8-second hardware limit.
+onecloud_check_root_header() {
+    local dir="$1" expected isize magic
+    [ "$(hexdump -n 2 -e '2/1 "%02x"' "$dir/rootfs.gz")" = 1f8b ] || die "Invalid gzip header"
+    expected=$(printf '%08x' "$ONECLOUD_ROOT_BYTES" | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')
+    isize=$(tail -c 4 "$dir/rootfs.gz" | hexdump -n 4 -e '4/1 "%02x"')
+    [ "$isize" = "$expected" ] || die "Wrong root image size"
     magic=$(set +o pipefail; gunzip -c < "$dir/rootfs.gz" | dd bs=1 skip=1080 count=2 2>/dev/null | hexdump -n 2 -e '2/1 "%02x"')
     [ "$magic" = 53ef ] || die "Invalid ext4 image"
+}
+
+onecloud_check_root() {
+    local dir="$1" mib status
+    onecloud_check_root_header "$dir"
+    mib=$((ONECLOUD_ROOT_BYTES / 1048576))
+    # Bound decompression and propagate gzip CRC errors even at the expected size.
+    status=$(set -o pipefail; gunzip -c < "$dir/rootfs.gz" | dd bs=1M iflag=fullblock count="$((mib + 1))" of=/dev/null 2>&1) ||
+        die "Invalid gzip stream"
+    printf '%s\n' "$status" | grep -Fx "${mib}+0 records in" >/dev/null ||
+        die "Wrong root image size"
 }
 
 onecloud_check_space() {
@@ -99,13 +112,7 @@ platform_check_image() {
         dir=$(mktemp -d /tmp/onecloud-check.XXXXXX)
         trap 'rm -rf "$dir"' EXIT
         onecloud_unpack "$1" "$dir"
-        # LuCI, sysupgrade and procd validate the same upload independently.
-        # Only reuse a successful check for freshly computed, identical hashes.
-        cache=/var/run/onecloud-validated.sha256
-        if ! cmp -s "$dir/actual" "$cache"; then
-            onecloud_check_root "$dir"
-            mv -f "$dir/actual" "$cache" || :
-        fi
+        onecloud_check_root_header "$dir"
     )
     # validate_firmware_image treats 74 as non-forceable.
     # shellcheck disable=SC2181

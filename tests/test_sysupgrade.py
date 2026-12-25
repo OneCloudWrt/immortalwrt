@@ -124,13 +124,15 @@ dd() {
         self.image.write_bytes(b"raw disk image")
         self.shell(code=74)
 
-    def test_repeated_preflight(self):
-        self.shell()
-        check = 'onecloud_check_root() { exit 1; }\nplatform_check_image "$PWD/firmware.bin"'
-        self.shell(check)
+    def test_fast_preflight(self):
+        # platform_check_image must not run full decompression synchronously under procd.
+        self.shell('onecloud_check_root() { exit 1; }\nplatform_check_image "$PWD/firmware.bin"')
         self.pack(corrupt=True)
         self.shell(code=74)
         self.payload["rootfs.gz"] = gzip.compress(b"short")
+        self.pack()
+        self.shell(code=74)
+        self.payload["rootfs.gz"] = b"not-gzip" + bytes(20)
         self.pack()
         self.shell(code=74)
 
@@ -183,7 +185,16 @@ dd() {
         data[-8] ^= 1
         self.payload["rootfs.gz"] = data
         self.pack()
-        self.shell(code=74)
+        self.shell(code=0)
+        self.flash(code=1)
+        self.assertEqual((self.base / "dev/mmcblk1p2").read_text(), "untouched")
+
+    def test_multimember_gzip_forged_isize(self):
+        # Two concatenated streams: last ISIZE equals 1 MiB, total decompressed size > 1 MiB.
+        part = gzip.compress(bytes(1080) + bytes.fromhex("53ef") + bytes(1024 * 1024 - 1082))
+        self.payload["rootfs.gz"] = part + part
+        self.pack()
+        self.shell(code=0)
         self.flash(code=1)
         self.assertEqual((self.base / "dev/mmcblk1p2").read_text(), "untouched")
 

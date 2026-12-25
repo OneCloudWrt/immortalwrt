@@ -29,6 +29,8 @@ class ProjectTests(unittest.TestCase):
             "files/usr/libexec/platform/packet-steering.sh",
             "files/etc/uci-defaults/zz-onecloud-openclash",
             "files/etc/openclash/custom/openclash_custom_overwrite.sh",
+            "files/etc/init.d/onecloud-watchdog",
+            "files/etc/uci-defaults/98-onecloud-watchdog",
         ):
             self.assertTrue((tree / rel).is_file())
 
@@ -370,6 +372,31 @@ logger() { echo "$*" >&2; }
         res = subprocess.run(["sh", "-c", script, "overwrite", "/tmp/config.yaml"],
                              capture_output=True, text=True, check=True)
         self.assertEqual(res.stdout.splitlines(), ["/tmp/config.yaml||ntp"])
+
+    def test_watchdog_service(self):
+        init_script = Path("files/etc/init.d/onecloud-watchdog")
+        uci_script = Path("files/etc/uci-defaults/98-onecloud-watchdog")
+        self.assertTrue(os.access(init_script, os.X_OK))
+        self.assertTrue(os.access(uci_script, os.X_OK))
+        ubus_log = self.tmp / "ubus.log"
+        mock_ubus = self.tmp / "ubus"
+        mock_ubus.write_text('#!/bin/sh\necho "$*" >> "$UBUS_LOG"\n')
+        mock_ubus.chmod(0o755)
+        body = "\n".join(line for line in init_script.read_text().splitlines()
+                         if not line.startswith("#!"))
+        subprocess.run(["sh", "-c", body + "\nstart"],
+                       env=dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin",
+                                UBUS_LOG=str(ubus_log)),
+                       capture_output=True, text=True, check=True)
+        self.assertEqual(ubus_log.read_text().splitlines(),
+                         ['call system watchdog {"frequency":2}'])
+        mock_svc = self.tmp / "onecloud-watchdog"
+        mock_svc.write_text('#!/bin/sh\necho "svc $*"\n')
+        mock_svc.chmod(0o755)
+        res = subprocess.run(["sh", "-c", uci_script.read_text().replace(
+            "/etc/init.d/onecloud-watchdog", str(mock_svc))],
+            capture_output=True, text=True, check=True)
+        self.assertEqual(res.stdout.splitlines(), ["svc enable", "svc start"])
 
     def run_disk(self, name, *args, mounted=False, missing=False, command_fail="",
                  device_type="MMC", root_size="14754528",

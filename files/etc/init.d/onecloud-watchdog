@@ -1,0 +1,9 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# S805 meson_wdt caps hardware timeout at 8s; feed every 2s for extra margin.
+# shellcheck disable=SC2034
+START=15
+
+start() {
+    ubus call system watchdog '{"frequency":2}' >/dev/null 2>&1 || :
+}

@@ -53,7 +53,7 @@ for item in boot.scr uImage dtb; do
     test -s "$WORK_DIR/$item"
 done
 e2fsck -fn "$root"
-for tool in /usr/sbin/install-to-emmc /usr/sbin/expand-rootfs /sbin/cpuinfo /usr/libexec/platform/packet-steering.sh /etc/openclash/custom/openclash_custom_overwrite.sh; do
+for tool in /usr/sbin/install-to-emmc /usr/sbin/expand-rootfs /sbin/cpuinfo /usr/libexec/platform/packet-steering.sh /etc/openclash/custom/openclash_custom_overwrite.sh /etc/init.d/onecloud-watchdog; do
     debugfs -R "stat $tool" "$root" | grep -Eq 'Mode: +0?755'
 done
 debugfs -R "cat /usr/share/rpcd/acl.d/luci-mod-status-autocore.json" "$root" | grep -F '"getCPUInfo"' >/dev/null
