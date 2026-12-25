@@ -17,7 +17,7 @@ class ReleaseTests(unittest.TestCase):
             for ext in ("burn.img.xz", "img.gz", "sysupgrade.tar", "txt"):
                 (out / f"immortalwrt-onecloud-emmc.{ext}").write_text(ext)
             (out / "build-info.json").write_text(json.dumps(dict(
-                tag=tag, kernel="6.12.103", openclash="test",
+                tag=tag, kernel="6.12.103", openclash="test", mihomo="vtest",
                 lan_ip="10.0.0.5", gateway="10.0.0.1")))
 
             # Run the final packaging block with disposable images.
@@ -45,7 +45,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(args[:args.index("--target")],
                              ["release", "create", tag, *images, sums.name])
             notes = Path(args[args.index("--notes-file") + 1]).read_text()
-            for value in (tag, "10.0.0.5", "10.0.0.1", "6.12.103", "OpenClash test", "不预装 mihomo"):
+            for value in (tag, "10.0.0.5", "10.0.0.1", "6.12.103", "OpenClash test", "预装 mihomo vtest"):
                 self.assertIn(value, notes)
 
             (out / "args").unlink()

@@ -64,6 +64,13 @@ if [[ $target == image ]]; then
     args+=(FILES="$tmp/files" ROOTFS_PARTSIZE=128)
     tag=$IMMORTAL_TAG-${REVISION:-local}
     if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
+
+    fetch "https://github.com/MetaCubeX/mihomo/releases/download/$MIHOMO_VER/mihomo-linux-armv7-$MIHOMO_VER.gz" \
+        "$tmp/meta.gz" "$MIHOMO_SHA256"
+    core="$tmp/files/etc/openclash/core"
+    mkdir -p "$core"
+    gzip -dc "$tmp/meta.gz" > "$core/clash_meta"
+    chmod 755 "$core/clash_meta"
 fi
 
 make -C "$ib" "$target" "${args[@]}" \
@@ -101,11 +108,11 @@ cat config/versions.env "$ib/versions.env" > out/versions.env
 cp LICENSE NOTICE out/
 jq -n --arg project "$(git rev-parse HEAD)" --arg upstream "$IMMORTAL_COMMIT" \
     --arg kernel "$KERNEL_VERSION" --arg tag "$tag" --arg uboot "$UBOOT_TAG" \
-    --arg builder "$IB_TAG" \
+    --arg builder "$IB_TAG" --arg mihomo "$MIHOMO_VER" \
     --arg ip "$LAN_IP" --arg gw "$LAN_GW" --arg built "$(date -u +%FT%TZ)" \
     --arg openclash "$openclash" \
     '{project:$project, upstream:$upstream, kernel:$kernel, tag:$tag, uboot:$uboot,
-      imagebuilder:$builder, openclash:$openclash,
+      imagebuilder:$builder, openclash:$openclash, mihomo:$mihomo,
       lan_ip:$ip, gateway:$gw, built_at:$built}' > out/build-info.json
 (
     cd out

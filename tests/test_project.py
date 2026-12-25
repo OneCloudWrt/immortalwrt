@@ -1,4 +1,6 @@
+import gzip
 import hashlib
+import json
 import os
 import shutil
 import struct
@@ -77,7 +79,8 @@ image manifest:
 \t@echo "kernel - $$KERNEL~test-r1" >> test.manifest
 ifeq ($(MAKECMDGOALS),image)
 \t@test "$(ROOTFS_PARTSIZE)" = 128
-\t@test ! -e "$(FILES)/etc/openclash/core/clash_meta"
+\t@test -x "$(FILES)/etc/openclash/core/clash_meta"
+\t@grep -qx "test core" "$(FILES)/etc/openclash/core/clash_meta"
 \t@grep -q '192.168.1.250' "$(FILES)/etc/uci-defaults/99-onecloud-init"
 \t@mkdir -p bin/targets/amlogic/meson8b
 \t@cp test.manifest bin/targets/amlogic/meson8b/
@@ -94,10 +97,13 @@ endif
 
         pack()
         (self.tmp / "plugin").write_bytes(b"test apk")
+        core = self.tmp / "meta.gz"
+        core.write_bytes(gzip.compress(b"test core\n"))
         stubs = {
             "bin/git": 'test "$1" = rev-parse; echo project',
             "bin/curl": """
 case "$4" in
+    */mihomo-linux-armv7-*.gz) cp meta.gz "$6" ;;
     */imagebuilder.tar.zst) cp imagebuilder.tar.zst "$6" ;;
     */luci-app-openclash-*.apk) cp plugin "$6" ;;
     *) exit 1 ;;
@@ -124,7 +130,7 @@ for ext in img.gz burn.img.xz sysupgrade.tar; do echo test > "$2/immortalwrt-one
             f.write("\nIB_TAG=test\nIB_SHA256=\n")
         self.assertIn("Set IB_TAG", run().stderr)
         with versions.open("a") as f:
-            for key, name in (("IB", archive), ("OPENCLASH", self.tmp / "plugin")):
+            for key, name in (("IB", archive), ("OPENCLASH", self.tmp / "plugin"), ("MIHOMO", core)):
                 f.write(f"{key}_SHA256={hashlib.sha256(name.read_bytes()).hexdigest()}\n")
         (self.tmp / "plugin").write_bytes(b"corrupt")
         self.assertNotEqual(run().returncode, 0)
@@ -132,12 +138,19 @@ for ext in img.gz burn.img.xz sysupgrade.tar; do echo test > "$2/immortalwrt-one
         (self.tmp / "plugin").write_bytes(b"test apk")
         self.assertNotEqual(run(message="ERROR: broken APK index").returncode, 0)
         self.assertFalse((self.tmp / "out").exists())
+        valid_core = core.read_bytes()
+        core.write_bytes(gzip.compress(b"test core\n", mtime=1))
+        self.assertNotEqual(run().returncode, 0)
+        core.rename(self.tmp / "bad.gz")
         result = run("--check-packages")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Expected OpenClash", run("--check-packages", plugin="0.1").stderr)
         self.assertFalse((self.tmp / "out").exists())
+        core.write_bytes(valid_core)
         result = run()
         self.assertEqual(result.returncode, 0, result.stderr)
+        info = json.loads((self.tmp / "out/build-info.json").read_text())
+        self.assertIn(f"MIHOMO_VER={info['mihomo']}", versions.read_text().splitlines())
         self.assertTrue((self.tmp / "out/sha256sums.txt").is_file())
         self.assertIn(metadata, (self.tmp / "out/versions.env").read_text())
         self.assertTrue((self.tmp / "out/onecloud-v25.12.2-local.img.gz").is_file())

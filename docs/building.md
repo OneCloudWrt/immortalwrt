@@ -15,11 +15,14 @@
 | 网络参数、首次启动和运维脚本 | 修改 `files/` 下的对应文件 |
 | 添加或移除可用的软件包 | 编辑 `config/onecloud.config`，每行写一个包名。排除默认包时在名称前加减号，例如 `-dnsmasq` |
 | OpenClash | 更新 `OPENCLASH_TAG` 和官方 Release 中 APK 的 `OPENCLASH_SHA256` |
+| mihomo | 更新 `MIHOMO_VER` 和官方 Release 中 Linux ARMv7 压缩包的 `MIHOMO_SHA256` |
 | 内核、设备树、分区布局或缺少的依赖 | 在 ImageBuilder 项目更新并重新发布工具包，再更新本项目的版本和校验值 |
 
 不要混用不同内核 ABI 的 kmod。工具包只携带官方缺少的板级软件包，包括内核、驱动、部分运行库和 `autocore`。LuCI、中文语言包、`dnsmasq-full` 和普通软件从对应版本的 ImmortalWrt 官方 ARM 软件源联网安装。在线软件版本可能变化，以构建产物中的 `manifest.txt` 为准。
 
-OpenClash 从作者的 GitHub Release 下载。脚本校验 SHA256 后，用本次构建的临时密钥签名，再通过 `PACKAGES` 传入 APK 文件路径，避免误选 LuCI 源里的同名包。临时私钥随工作目录清理。构建不下载或预装 mihomo，核心由 OpenClash 管理。
+OpenClash 从作者的 GitHub Release 下载。脚本校验 SHA256 后，用本次构建的临时密钥签名，再通过 `PACKAGES` 传入 APK 文件路径，避免误选 LuCI 源里的同名包。临时私钥随工作目录清理。
+
+构建镜像时，脚本校验 mihomo 压缩包的 SHA256，解压至 `/etc/openclash/core/clash_meta`，打包时检查可执行权限和 ARM 架构。仅检查软件包时跳过核心下载。
 
 ## 本地打包
 

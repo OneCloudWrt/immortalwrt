@@ -47,7 +47,7 @@
 
 ## 配置 OpenClash 和客户端
 
-将玩客云接入主路由的 LAN 口，电脑恢复自动获取 IP。固件不预装 mihomo。首次启动 OpenClash 时若缺少核心，插件会尝试联网下载。若下载失败，可[手动更新核心](#更新-mihomo)。
+将玩客云接入主路由的 LAN 口，电脑恢复自动获取 IP。固件已预装 ARMv7 版 mihomo。首次线刷或外置启动后，**请先[扩容](docs/flashing.md#扩容)，再启动 OpenClash**，以便存放订阅和 Geo 数据。
 
 订阅入口在 **服务 → OpenClash → 配置订阅**。
 
@@ -55,12 +55,6 @@
 
 ### 更新 mihomo
 
-如需指定稳定版，先确认已[扩容](docs/flashing.md#扩容)，再下载 [mihomo v1.19.36（Linux ARMv7）](https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-armv7-v1.19.36.gz)。若已有更新版本，无需降级。
-
-在电脑上核对压缩包的 SHA256，确认与下方一致后，在 **OpenClash → 配置管理** 中选择 Meta 核心并上传 `.gz` 文件。重启 OpenClash 后检查运行中的核心版本。
-
-```text
-e280af3d2ddec6b0d9d41d11c3369cd5e12104668750c1f044ec62375192df6c
-```
+在 OpenClash 中检查运行中的核心版本并按需更新。若需手动安装，可从 [mihomo 官方发布页](https://github.com/MetaCubeX/mihomo/releases) 下载 Linux ARMv7 版，核对压缩包的 SHA256 后，在 **OpenClash → 配置管理** 中选择 Meta 核心并上传 `.gz` 文件。重启 OpenClash 后确认版本。
 
 [贡献指南](CONTRIBUTING.md) · [安全反馈](SECURITY.md) · [许可证](LICENSE) · [上游项目及致谢](NOTICE)

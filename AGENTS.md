@@ -3,8 +3,8 @@
 ## Scope
 
 - Maintain one ImmortalWrt image for the OneCloud WS1608 (Amlogic S805).
-  It runs as a single-port bypass router with OpenClash. Leave ARMv7 mihomo
-  installation to OpenClash.
+  It runs as a single-port bypass router with OpenClash. Preinstall the pinned
+  ARMv7 mihomo core and leave subsequent updates to OpenClash.
 - Preserve the default LAN address `192.168.1.250`, gateway `192.168.1.1`,
   and initial `root` / `password` login unless the task changes them.
   Preserve an existing password. Keep private credentials, subscription URLs,

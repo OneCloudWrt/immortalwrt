@@ -10,6 +10,6 @@
 - 修正 904 补丁格式，显式生成 FAT32 boot 分区。
 - 增加 eMMC 安装预检、备份和目标身份检查。布局不符时要求显式选择重新分区。
 - 扩容失败返回错误，首次配置按名称选择 LAN 防火墙区域。
-- 旁路由固件仅内置 OpenClash 作为代理插件，默认 Redir-Host。mihomo 由 OpenClash 管理。
+- 旁路由固件仅内置 OpenClash 作为代理插件，默认 Redir-Host。在 128 MiB 根镜像中预装 ARMv7 版 mihomo，后续由 OpenClash 管理。
 - 使用 schedutil 调频，显式关闭 UCLAMP_TASK，避免内核构建等待交互输入。
 - 手动构建 main 分支后自动校验并发布正式 Release。
