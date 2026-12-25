@@ -19,6 +19,7 @@ if [ -n "$dev_sec" ]; then
 fi
 uci set "network.globals.packet_steering=1" || exit 1
 uci set "network.globals.steering_flows=4096" || exit 1
+if uci -q get network.globals.ula_prefix >/dev/null; then uci delete network.globals.ula_prefix || exit 1; fi
 
 uci set "network.lan.device=eth0" || exit 1
 uci set "network.lan.ipaddr=__LAN_IP__" || exit 1
@@ -45,5 +46,13 @@ uci set "firewall.$zone.mtu_fix=1" || exit 1
 
 for package in system network dhcp firewall; do
     uci commit "$package" || exit 1
+done
+
+# Disable unused IPv6 DHCP/RA daemon and the duplicate naiveproxy init script
+# (luci-app-naive manages /usr/bin/naive via /etc/init.d/naive).
+for svc in odhcpd naiveproxy; do
+    if [ -x "/etc/init.d/$svc" ]; then
+        "/etc/init.d/$svc" disable || exit 1
+    fi
 done
 exit 0

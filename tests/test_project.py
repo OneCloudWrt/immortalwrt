@@ -28,6 +28,7 @@ class ProjectTests(unittest.TestCase):
             "files/etc/sysctl.d/99-onecloud.conf",
             "files/usr/libexec/platform/packet-steering.sh",
             "files/etc/uci-defaults/zz-onecloud-openclash",
+            "files/etc/openclash/custom/openclash_custom_overwrite.sh",
         ):
             self.assertTrue((tree / rel).is_file())
 
@@ -200,6 +201,7 @@ case "$*" in
     '-q show firewall') echo "firewall.@zone[2].name='lan'" ;;
     '-q get firewall.@zone[2]') echo zone ;;
     '-q show network') echo "network.@device[0].name='br-lan'" ;;
+    '-q get network.globals.ula_prefix') echo "fd00::/48" ;;
     'commit network') exit "$FAIL" ;;
 esac
 """)
@@ -210,10 +212,17 @@ esac
         fake_sleep = self.tmp / "sleep"
         fake_sleep.write_text("#!/bin/sh\nexit 0\n")
         fake_sleep.chmod(0o755)
+        initd = self.tmp / "init.d"
+        initd.mkdir()
+        svc_log = self.tmp / "svc.log"
+        for svc in ("odhcpd", "naiveproxy"):
+            script_path = initd / svc
+            script_path.write_text(f'#!/bin/sh\necho "{svc} $*" >> "$SVC_LOG"\n')
+            script_path.chmod(0o755)
         shadow = self.tmp / "shadow"
         init_script = Path("files/etc/uci-defaults/99-onecloud-init").read_text().replace(
             "/etc/shadow", str(shadow)
-        )
+        ).replace("/etc/init.d/", f"{initd}/")
         backup = self.tmp / "sysupgrade.tgz"
         init_script = init_script.replace("/sysupgrade.tgz", str(backup))
         log = self.tmp / "log"
@@ -221,36 +230,45 @@ esac
         for fail in ("0", "1"):
             log.write_text("")
             pass_log.write_text("")
+            svc_log.write_text("")
             shadow.write_text("root:::0:99999:7:::\n")
             result = subprocess.run(["sh", "-c", init_script],
                                     env=dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin",
-                                             LOG=str(log), PASS_LOG=str(pass_log), FAIL=fail))
+                                             LOG=str(log), PASS_LOG=str(pass_log),
+                                             SVC_LOG=str(svc_log), FAIL=fail))
             self.assertEqual(result.returncode, int(fail))
             recorded = log.read_text()
             self.assertIn("delete network.@device[0]", recorded)
             self.assertIn("set network.globals.packet_steering=1", recorded)
             self.assertIn("set network.globals.steering_flows=4096", recorded)
+            self.assertIn("delete network.globals.ula_prefix", recorded)
             self.assertIn("set firewall.@defaults[0].fullcone=0", recorded)
             self.assertIn("set firewall.@zone[2].masq=1", recorded)
             self.assertIn("set dhcp.@dnsmasq[0].dns_redirect=0", recorded)
             if fail == "0":
                 self.assertEqual(pass_log.read_text(), "passwd root\npassword\npassword\n")
+                self.assertEqual(svc_log.read_text().splitlines(),
+                                 ["odhcpd disable", "naiveproxy disable"])
         pass_log.write_text("")
         shadow.write_text("root:$5$salt$hash:0:99999:7:::\n")
         result = subprocess.run(["sh", "-c", init_script],
                                 env=dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin",
-                                         LOG=str(log), PASS_LOG=str(pass_log), FAIL="0"))
+                                         LOG=str(log), PASS_LOG=str(pass_log),
+                                         SVC_LOG=str(svc_log), FAIL="0"))
         self.assertEqual(result.returncode, 0)
         self.assertEqual(pass_log.read_text(), "")
 
         backup.touch()
         log.write_text("")
+        svc_log.write_text("")
         shadow.write_text("root:::0:99999:7:::\n")
         subprocess.run(["sh", "-c", init_script], check=True,
                        env=dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin",
-                                LOG=str(log), PASS_LOG=str(pass_log)))
+                                LOG=str(log), PASS_LOG=str(pass_log),
+                                SVC_LOG=str(svc_log)))
         self.assertEqual(pass_log.read_text(), "passwd root\npassword\npassword\n")
         self.assertEqual(log.read_text(), "")
+        self.assertEqual(svc_log.read_text(), "")
 
     def test_packet_steering(self):
         rxq = self.tmp / "sys/class/net/eth0/queues/rx-0"
@@ -326,11 +344,32 @@ logger() { echo "$*" >&2; }
             self.assertIn(f"set openclash.config.{key}='redir-host'", oc_log)
         self.assertIn("set openclash.config.enable_redirect_dns='2'", oc_log)
         self.assertIn("set openclash.config.router_self_proxy='0'", oc_log)
+        self.assertIn("set openclash.config.intranet_allowed='0'", oc_log)
+        self.assertIn("set openclash.config.geodata_loader='0'", oc_log)
         self.assertIn("set openclash.config.enable_meta_sniffer='1'", oc_log)
         self.assertIn("set openclash.config.enable_meta_sniffer_pure_ip='1'", oc_log)
         self.assertNotIn("set openclash.config.enable_meta_sniffer_custom=", oc_log)
         self.assertIn("set openclash.config.skip_proxy_address='1'", oc_log)
+        for key, hour in (
+            ("geo_update_day_time", "2"),
+            ("geoip_update_day_time", "3"),
+            ("geosite_update_day_time", "4"),
+            ("chnr_update_day_time", "5"),
+        ):
+            self.assertIn(f"set openclash.config.{key}='{hour}'", oc_log)
         self.assertIn("commit openclash", oc_log)
+
+    def test_openclash_custom_overwrite(self):
+        overwrite = Path("files/etc/openclash/custom/openclash_custom_overwrite.sh")
+        self.assertTrue(os.access(overwrite, os.X_OK))
+        helper_dir = self.tmp / "openclash"
+        helper_dir.mkdir()
+        (helper_dir / "ruby.sh").write_text('ruby_delete() { printf "%s|%s|%s\\n" "$1" "$2" "$3"; }\n')
+        (helper_dir / "log.sh").write_text('LOG_TIP() { :; }\n')
+        script = overwrite.read_text().replace("/usr/share/openclash", str(helper_dir))
+        res = subprocess.run(["sh", "-c", script, "overwrite", "/tmp/config.yaml"],
+                             capture_output=True, text=True, check=True)
+        self.assertEqual(res.stdout.splitlines(), ["/tmp/config.yaml||ntp"])
 
     def run_disk(self, name, *args, mounted=False, missing=False, command_fail="",
                  device_type="MMC", root_size="14754528",

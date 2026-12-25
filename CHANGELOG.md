@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- 默认移除 OpenClash 自动注入的 Mihomo 内置 `ntp`（由系统 `sysntpd` 统一对时），不覆写 `geodata_loader`，关闭无 WAN 口的 `intranet_allowed` 告警，并将 Geo/CHNRoute 自动更新错峰到周一 2–5 点。
+- 首次启动禁用未使用的 `odhcpd` 与重复的 `naiveproxy` 服务并清理 ULA 前缀；对齐单队列 RFS 流表（4096），开启 `tcp_mtu_probing` 并将已建立 TCP 连接跟踪超时调至 3600 秒。
 - 默认仅关闭 `eth0` 的 `rx-gro-list`，保留普通 GRO，改善国内直连下载速度。
 - 将调频工作线程绑定到 CPU0，RPS 默认使用 CPU1、CPU2，网卡中断绑定到 CPU3。
 - 修正 904 补丁格式，显式生成 FAT32 boot 分区。
