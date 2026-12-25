@@ -15,12 +15,11 @@
 | 网络参数、首次启动和运维脚本 | 修改 `files/` 下的对应文件 |
 | 添加或移除可用的软件包 | 编辑 `config/onecloud.config`，每行写一个包名。排除默认包时在名称前加减号，例如 `-dnsmasq` |
 | OpenClash | 更新 `OPENCLASH_TAG` 和官方 Release 中 APK 的 `OPENCLASH_SHA256` |
-| mihomo | 更新 `MIHOMO_VER` 和 Linux ARMv7 压缩文件的 `MIHOMO_SHA256` |
 | 内核、设备树、分区布局或缺少的依赖 | 在 ImageBuilder 项目更新并重新发布工具包，再更新本项目的版本和校验值 |
 
 不要混用不同内核 ABI 的 kmod。工具包只携带官方缺少的板级软件包，包括内核、驱动、部分运行库和 `autocore`。LuCI、中文语言包、`dnsmasq-full` 和普通软件从对应版本的 ImmortalWrt 官方 ARM 软件源联网安装。在线软件版本可能变化，以构建产物中的 `manifest.txt` 为准。
 
-OpenClash 从作者的 GitHub Release 下载。脚本校验 SHA256 后，用本次构建的临时密钥签名，再通过 `PACKAGES` 传入 APK 文件路径，避免误选 LuCI 源里的同名包。临时私钥随工作目录清理。
+OpenClash 从作者的 GitHub Release 下载。脚本校验 SHA256 后，用本次构建的临时密钥签名，再通过 `PACKAGES` 传入 APK 文件路径，避免误选 LuCI 源里的同名包。临时私钥随工作目录清理。构建不下载或预装 mihomo，核心由 OpenClash 管理。
 
 ## 本地打包
 
@@ -32,7 +31,7 @@ python3 -m unittest discover -s tests -v
 LAN_IP=192.168.1.250 LAN_GW=192.168.1.1 scripts/build.sh
 ```
 
-只想验证选包时，安装依赖后运行 `scripts/build.sh --check-packages`。它会联网执行 `make manifest`，在临时目录安装软件并核对关键包、内核和 OpenClash 版本，不下载 mihomo，也不生成镜像或改动 `out/`。
+只想验证选包时，安装依赖后运行 `scripts/build.sh --check-packages`。它会联网执行 `make manifest`，在临时目录安装软件并核对关键包、内核和 OpenClash 版本，不生成镜像或改动 `out/`。
 
 每次构建都在独立临时目录解压工具包。再次打包前请移走之前的 `out/`。
 
@@ -56,7 +55,7 @@ ImmortalWrt 和 Linux 版本由所选 ImageBuilder 决定。安装 kmod 前请�
 
 ### 版本与产物
 
-- 封包校验 MBR、FAT32、ext4、启动文件、运维脚本、mihomo 核心及烧录包回读。目标分区为 64 MiB boot 和 512 MiB rootfs，修改布局时同步更新检查与文档。
+- 封包校验 MBR、FAT32、ext4、启动文件、运维脚本及烧录包回读。目标分区为 64 MiB boot 和 128 MiB rootfs，修改布局时同步更新检查与文档。
 - `out/` 含压缩镜像、实际安装清单、工具包配置、选包清单、版本信息和校验和。构建环境软件包和时间戳仍可能变化，不保证逐字节一致。
 
 ## GitHub Actions

@@ -10,7 +10,7 @@ def extract(image, dest):
         if mbr[510:] != b"\x55\xaa" or any(mbr[478:510]):
             raise ValueError("Expected two MBR partitions")
         end = 512
-        for index, (name, kind, mib) in enumerate([("boot", 0x0C, 64), ("rootfs", 0x83, 512)]):
+        for index, (name, kind, mib) in enumerate([("boot", 0x0C, 64), ("rootfs", 0x83, 128)]):
             typ, start, count = struct.unpack_from("<4xB3xII", mbr, 446 + index * 16)
             start *= 512
             size = count * 512

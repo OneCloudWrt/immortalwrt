@@ -60,9 +60,6 @@ debugfs -R "cat /usr/share/rpcd/acl.d/luci-mod-status-autocore.json" "$root" | g
 debugfs -R "cat /etc/uci-defaults/99-onecloud-init" "$root" > "$WORK_DIR/init"
 test -s "$WORK_DIR/init"
 if grep -q '__LAN_' "$WORK_DIR/init"; then exit 1; fi
-debugfs -R "stat /etc/openclash/core/clash_meta" "$root" | grep -Eq 'Mode: +0?755'
-debugfs -R "dump /etc/openclash/core/clash_meta $WORK_DIR/meta" "$root"
-readelf -h "$WORK_DIR/meta" | grep -Eq 'Machine: +ARM$'
 debugfs -R "dump /lib/upgrade/platform.sh $WORK_DIR/platform.sh" "$root"
 cmp files/lib/upgrade/platform.sh "$WORK_DIR/platform.sh"
 (

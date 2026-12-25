@@ -1,4 +1,3 @@
-import gzip
 import hashlib
 import os
 import shutil
@@ -77,7 +76,8 @@ image manifest:
 \t@echo "luci-app-openclash - $$VERSION" >> test.manifest
 \t@echo "kernel - $$KERNEL~test-r1" >> test.manifest
 ifeq ($(MAKECMDGOALS),image)
-\t@test -x "$(FILES)/etc/openclash/core/clash_meta"
+\t@test "$(ROOTFS_PARTSIZE)" = 128
+\t@test ! -e "$(FILES)/etc/openclash/core/clash_meta"
 \t@test -x "$(FILES)/etc/init.d/naive"
 \t@grep -qx upstream "$(FILES)/etc/init.d/naive"
 \t@test -s "$(FILES)/usr/lib/lua/luci/controller/naive.lua"
@@ -99,7 +99,6 @@ endif
 
         pack()
         (self.tmp / "plugin").write_bytes(b"test apk")
-        (self.tmp / "meta.gz").write_bytes(gzip.compress(b"test core"))
         source = "luci-app-naive-test"
         naive = self.tmp / source / "luci-app-naive"
         for rel in ("luasrc/controller/naive.lua", "luasrc/model/cbi/naive/config.lua",
@@ -115,7 +114,6 @@ case "$4" in
     */longzoe/luci-app-naive/tar.gz/test) cp naive.tar.gz "$6" ;;
     */imagebuilder.tar.zst) cp imagebuilder.tar.zst "$6" ;;
     */luci-app-openclash-*.apk) cp plugin "$6" ;;
-    */mihomo-linux-armv7-*.gz) cp meta.gz "$6" ;;
     *) exit 1 ;;
 esac""",
             "scripts/pack-emmc-burn.sh": """
@@ -141,8 +139,7 @@ for ext in img.gz burn.img.xz sysupgrade.tar; do echo test > "$2/immortalwrt-one
         self.assertIn("Set IB_TAG", run().stderr)
         with versions.open("a") as f:
             for key, name in (("IB", archive), ("OPENCLASH", self.tmp / "plugin"),
-                              ("LUCI_NAIVE", self.tmp / "naive.tar.gz"),
-                              ("MIHOMO", self.tmp / "meta.gz")):
+                              ("LUCI_NAIVE", self.tmp / "naive.tar.gz")):
                 f.write(f"{key}_SHA256={hashlib.sha256(name.read_bytes()).hexdigest()}\n")
         (self.tmp / "plugin").write_bytes(b"corrupt")
         self.assertNotEqual(run().returncode, 0)

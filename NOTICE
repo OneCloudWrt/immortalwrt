@@ -13,7 +13,6 @@ OneCloud ImmortalWrt eMMC
 - Linux https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
 - U-Boot https://github.com/hzyitc/u-boot
 - AmlImg https://github.com/hzyitc/AmlImg
-- mihomo https://github.com/MetaCubeX/mihomo
 
 设备树保留 hzy 的作者标注。目标平台构建文件保留 OpenWrt 版权标注。
 移植参考与致谢

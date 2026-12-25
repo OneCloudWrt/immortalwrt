@@ -2,7 +2,7 @@
 # Sourced by ImmortalWrt's validator, sysupgrade, stage2 and do_stage2.
 # shellcheck disable=SC2034
 REQUIRE_IMAGE_METADATA=1
-ONECLOUD_ROOT_BYTES=$((512 * 1024 * 1024))
+ONECLOUD_ROOT_BYTES=$((128 * 1024 * 1024))
 ONECLOUD_TOOLS="gunzip sha256sum cmp e2fsck resize2fs strings"
 RAMFS_COPY_BIN="${RAMFS_COPY_BIN:-} $ONECLOUD_TOOLS"
 RAMFS_COPY_DATA="${RAMFS_COPY_DATA:-} /usr/lib/onecloud-disk.sh"
@@ -39,6 +39,8 @@ onecloud_target() {
 onecloud_file_bytes() {
     local bytes
     [ -f "$1" ] || die "Expected a regular file"
+    # BusyBox: read only the numeric size field, never parse the filename.
+    # shellcheck disable=SC2012
     bytes=$(ls -Lln -- "$1" | awk '{print $5; exit}') || die "Cannot measure firmware"
     case "$bytes" in
         ''|*[!0-9]*) die "Cannot measure firmware" ;;
@@ -73,7 +75,7 @@ sysupgrade-thunder_onecloud/uImage" ] || die "Expected a OneCloud sysupgrade.tar
 }
 
 # Fast header and trailer check for procd's synchronous preflight.
-# Full 512 MiB decompression would exceed S805 meson_wdt's 8-second hardware limit.
+# Keep full decompression in stage2 so procd can service the watchdog.
 onecloud_check_root_header() {
     local dir="$1" expected isize magic
     [ "$(hexdump -n 2 -e '2/1 "%02x"' "$dir/rootfs.gz")" = 1f8b ] || die "Invalid gzip header"

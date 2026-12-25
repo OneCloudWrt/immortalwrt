@@ -1,6 +1,6 @@
 # 玩客云 WS1608 · ImmortalWrt + OpenClash
 
-基于 **ImmortalWrt 25.12.2**，内置中文 LuCI、OpenClash 和 ARMv7 版 mihomo 核心，预设 **Redir-Host + 规则模式**。
+基于 **ImmortalWrt 25.12.2**，内置中文 LuCI 和 OpenClash，预设 **Redir-Host + 规则模式**。
 
 [下载固件](https://github.com/OneCloudWrt/immortalwrt/releases) · [刷机指南](docs/flashing.md) · [常见问题](docs/flashing.md#恢复与排障) · [自定义构建](docs/building.md)
 
@@ -22,7 +22,7 @@
 
 **线刷会覆盖 eMMC 上的系统和引导程序。** 请先备份数据、准备恢复镜像并[校验下载](docs/flashing.md#校验下载)。不要将 `*.img.gz` 直接写入 eMMC。
 
-外置系统可[迁移到 eMMC](docs/flashing.md#迁移到-emmc)。根分区初始镜像为 512 MiB，使用剩余空间见[扩容指南](docs/flashing.md#扩容)。
+外置系统可[迁移到 eMMC](docs/flashing.md#迁移到-emmc)。根文件系统初始大小为 128 MiB。首次线刷或外置启动后，请先[扩容](docs/flashing.md#扩容)，再启动 OpenClash。
 
 旧版固件缺少升级入口时，先按[首次接入说明](docs/online-upgrade.md)安装平台脚本。原生升级尚待实机刷写验证。
 
@@ -47,7 +47,9 @@
 
 ## 配置 OpenClash 和客户端
 
-将玩客云接入主路由的 LAN 口，电脑恢复自动获取 IP。订阅入口在 **服务 → OpenClash → 配置订阅**。
+将玩客云接入主路由的 LAN 口，电脑恢复自动获取 IP。固件不预装 mihomo。首次启动 OpenClash 时若缺少核心，插件会尝试联网下载。若下载失败，可在插件中手动上传 Linux ARMv7 版 mihomo 核心。
+
+订阅入口在 **服务 → OpenClash → 配置订阅**。
 
 需要分流的设备将 **IPv4 网关和 DNS** 都设为玩客云的地址（默认 `192.168.1.250`）。若主路由开启了 IPv6，建议关闭主路由 LAN 侧 IPv6 或在分流设备上关闭 IPv6，避免终端经主路由 IPv6 绕过旁路由。可在 OpenClash 的连接页面核对该设备的流量。
 
