@@ -6,7 +6,7 @@
 
 - **国内分流**。中国大陆 IP 默认直连，GeoIP、GeoSite 和 CHNRoute 数据自动更新。
 - **S805 四核调优**。调频、收包和网卡中断分核运行，国内直连下载实测跑满宽带。
-- **单网口旁路由**。已配置 LAN 地址伪装，默认关闭 DHCP 和 IPv6 路由通告，由主路由统一分配地址。
+- **单网口旁路由**。支持原生 IPv6 出站和 IPv6 代理节点。默认启用 LAN 地址伪装，关闭 DHCP 服务和 IPv6 路由通告，由主路由统一分配地址。
 
 自定义固件统一使用[玩客云专用 ImageBuilder](https://github.com/OneCloudWrt/imagebuilder)。更新软件和配置请看[打包指南](docs/building.md)。
 
@@ -51,6 +51,6 @@
 
 订阅入口在 **服务 → OpenClash → 配置订阅**。
 
-需要分流的设备将 **IPv4 网关和 DNS** 都设为玩客云的地址（默认 `192.168.1.250`）。若主路由开启了 IPv6，建议关闭主路由 LAN 侧 IPv6 或在分流设备上关闭 IPv6，避免终端经主路由 IPv6 绕过旁路由。可在 OpenClash 的连接页面核对该设备的流量。
+需要分流的设备将 **IPv4 网关和 DNS** 都设为玩客云的地址（默认 `192.168.1.250`）。使用 IPv6 代理节点时，请保留主路由 LAN 侧 IPv6。OpenClash 默认不向客户端返回 AAAA 记录，但终端仍可从主路由获取 IPv6 地址。若要避免终端经主路由直连 IPv6，可在分流设备上关闭 IPv6。可在 OpenClash 的连接页面核对该设备的流量。
 
 [贡献指南](CONTRIBUTING.md) · [安全反馈](SECURITY.md) · [许可证](LICENSE) · [上游项目及致谢](NOTICE)

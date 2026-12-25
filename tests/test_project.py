@@ -199,6 +199,8 @@ echo "$*" >> "$LOG"
 case "$*" in
     '-q show firewall') echo "firewall.@zone[2].name='lan'" ;;
     '-q get firewall.@zone[2]') echo zone ;;
+    'get firewall.@zone[2].network') echo "${NETWORKS:-lan}" ;;
+    'commit firewall') [ "$FAIL" != "firewall" ] ;;
     '-q show network') echo "network.@device[0].name='br-lan'" ;;
     '-q get network.globals.ula_prefix') echo "fd00::/48" ;;
     'commit network') exit "$FAIL" ;;
@@ -226,7 +228,7 @@ esac
         init_script = init_script.replace("/sysupgrade.tgz", str(backup))
         log = self.tmp / "log"
         pass_log = self.tmp / "pass.log"
-        for fail in ("0", "1"):
+        for fail in ("0", "1", "firewall"):
             log.write_text("")
             pass_log.write_text("")
             svc_log.write_text("")
@@ -235,7 +237,7 @@ esac
                                     env=dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin",
                                              LOG=str(log), PASS_LOG=str(pass_log),
                                              SVC_LOG=str(svc_log), FAIL=fail))
-            self.assertEqual(result.returncode, int(fail))
+            self.assertEqual(result.returncode, int(fail != "0"))
             recorded = log.read_text()
             self.assertIn("delete network.@device[0]", recorded)
             self.assertIn("set network.globals.packet_steering=1", recorded)
@@ -244,16 +246,31 @@ esac
             self.assertIn("set firewall.@defaults[0].fullcone=0", recorded)
             self.assertIn("set firewall.@zone[2].masq=1", recorded)
             self.assertIn("set dhcp.@dnsmasq[0].dns_redirect=0", recorded)
+            if fail == "firewall":
+                self.assertNotIn("commit network", recorded)
             if fail == "0":
+                self.assertIn("set network.lan6.device=@lan", recorded)
+                self.assertIn("set network.lan6.proto=dhcpv6", recorded)
+                self.assertIn("set network.lan6.reqprefix=no", recorded)
+                self.assertIn("set network.lan6.peerdns=0", recorded)
+                self.assertIn("add_list firewall.@zone[2].network=lan6", recorded)
+                drop = recorded.index("set firewall.lan6_drop=rule")
+                for rule in ("lan6_dhcp", "lan6_icmp"):
+                    self.assertIn(f"set firewall.{rule}=rule", recorded[:drop])
+                    self.assertIn(f"set firewall.{rule}.target=ACCEPT", recorded)
+                self.assertIn("set firewall.lan6_drop.family=ipv6", recorded)
+                self.assertIn("set firewall.lan6_drop.target=DROP", recorded)
                 self.assertEqual(pass_log.read_text(), "passwd root\npassword\npassword\n")
                 self.assertEqual(svc_log.read_text().splitlines(),
                                  ["odhcpd disable", "naiveproxy disable"])
+        log.write_text("")
         pass_log.write_text("")
         shadow.write_text("root:$5$salt$hash:0:99999:7:::\n")
         result = subprocess.run(["sh", "-c", init_script],
                                 env=dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin",
                                          LOG=str(log), PASS_LOG=str(pass_log),
-                                         SVC_LOG=str(svc_log), FAIL="0"))
+                                         SVC_LOG=str(svc_log), FAIL="0", NETWORKS="lan lan6"))
+        self.assertNotIn("add_list firewall.@zone[2].network=lan6", log.read_text())
         self.assertEqual(result.returncode, 0)
         self.assertEqual(pass_log.read_text(), "")
 
@@ -342,6 +359,7 @@ logger() { echo "$*" >&2; }
         for key in ("operation_mode", "en_mode"):
             self.assertIn(f"set openclash.config.{key}='redir-host'", oc_log)
         self.assertIn("set openclash.config.enable_redirect_dns='2'", oc_log)
+        self.assertIn("set openclash.config.ipv6_enable='1'", oc_log)
         self.assertIn("set openclash.config.router_self_proxy='0'", oc_log)
         self.assertIn("set openclash.config.intranet_allowed='0'", oc_log)
         self.assertIn("set openclash.config.geodata_loader='0'", oc_log)

@@ -37,6 +37,13 @@ uci set "dhcp.lan.dhcpv6=disabled" || exit 1
 uci set "dhcp.lan.ra=disabled" || exit 1
 uci set "dhcp.lan.ndp=disabled" || exit 1
 
+# Acquire an address for the router without requesting a downstream prefix.
+uci set network.lan6=interface || exit 1
+uci set network.lan6.device=@lan || exit 1
+uci set network.lan6.proto=dhcpv6 || exit 1
+uci set network.lan6.reqprefix=no || exit 1
+uci set network.lan6.peerdns=0 || exit 1
+
 # Keep flow offloading and fullcone disabled for OpenClash TProxy / Fake-IP compatibility
 uci set "firewall.@defaults[0].flow_offloading=0" || exit 1
 uci set "firewall.@defaults[0].flow_offloading_hw=0" || exit 1
@@ -44,7 +51,37 @@ uci set "firewall.@defaults[0].fullcone=0" || exit 1
 uci set "firewall.$zone.masq=1" || exit 1
 uci set "firewall.$zone.mtu_fix=1" || exit 1
 
-for package in system network dhcp firewall; do
+# Both address families share eth0. Protect IPv6 input before enabling lan6.
+networks=$(uci get "firewall.$zone.network") || exit 1
+case " $networks " in
+    *" lan6 "*) ;;
+    *) uci add_list "firewall.$zone.network=lan6" || exit 1 ;;
+esac
+for rule in lan6_dhcp lan6_icmp lan6_drop; do
+    uci set "firewall.$rule=rule" || exit 1
+    uci set "firewall.$rule.src=lan" || exit 1
+    uci set "firewall.$rule.family=ipv6" || exit 1
+done
+uci set firewall.lan6_dhcp.name=Allow-DHCPv6-LAN || exit 1
+uci set firewall.lan6_dhcp.proto=udp || exit 1
+uci set firewall.lan6_dhcp.src_port=547 || exit 1
+uci set firewall.lan6_dhcp.dest_port=546 || exit 1
+uci set firewall.lan6_dhcp.target=ACCEPT || exit 1
+
+uci set firewall.lan6_icmp.name=Allow-ICMPv6-LAN || exit 1
+uci set firewall.lan6_icmp.proto=icmp || exit 1
+uci set firewall.lan6_icmp.icmp_type=destination-unreachable || exit 1
+for type in packet-too-big time-exceeded bad-header unknown-header-type \
+            router-advertisement neighbour-solicitation neighbour-advertisement; do
+    uci add_list "firewall.lan6_icmp.icmp_type=$type" || exit 1
+done
+uci set firewall.lan6_icmp.target=ACCEPT || exit 1
+
+uci set firewall.lan6_drop.name=Drop-IPv6-Input-LAN || exit 1
+uci set firewall.lan6_drop.proto=all || exit 1
+uci set firewall.lan6_drop.target=DROP || exit 1
+
+for package in system dhcp firewall network; do
     uci commit "$package" || exit 1
 done
 
