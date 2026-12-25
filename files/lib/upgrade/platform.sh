@@ -36,11 +36,20 @@ onecloud_target() {
     echo "$cid:$p1_start:$p1_size:$p2_start:$p2_size:$total"
 }
 
+onecloud_file_bytes() {
+    local bytes
+    [ -f "$1" ] || die "Expected a regular file"
+    bytes=$(ls -Lln -- "$1" | awk '{print $5; exit}') || die "Cannot measure firmware"
+    case "$bytes" in
+        ''|*[!0-9]*) die "Cannot measure firmware" ;;
+    esac
+    echo "$bytes"
+}
+
 # Never unpack user-supplied paths. Only copy the expected members to regular files.
 onecloud_unpack() {
     local image="$1" dir="$2" member list
-    [ -f "$image" ] || die "Expected a regular file"
-    [ "$(wc -c < "$image")" -le 134217728 ] || die "Firmware too large"
+    [ "$(onecloud_file_bytes "$image")" -le 134217728 ] || die "Firmware too large"
     list=$(tar -tf "$image") || die "Invalid sysupgrade tar"
     [ "$(printf '%s\n' "$list" | LC_ALL=C sort)" = "sysupgrade-thunder_onecloud/CONTROL
 sysupgrade-thunder_onecloud/boot.scr
@@ -87,10 +96,9 @@ onecloud_check_root() {
 }
 
 onecloud_check_space() {
-    local kib
-    [ -f "$1" ] || die "Expected a regular file"
-    kib=$(wc -c < "$1") || die "Cannot measure firmware"
-    kib=$(((kib + 1023) / 1024))
+    local bytes kib
+    bytes=$(onecloud_file_bytes "$1")
+    kib=$(((bytes + 1023) / 1024))
     awk '$5 == "/tmp" && / - tmpfs / {ok=1} END {exit !ok}' /proc/self/mountinfo ||
         die "Expected /tmp in RAM"
     awk -v kib="$kib" '$1 == "MemAvailable:" {ok=($2 > kib + 131072)} END {exit !ok}' /proc/meminfo ||

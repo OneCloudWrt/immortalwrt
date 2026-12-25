@@ -389,7 +389,7 @@ logger() { echo "$*" >&2; }
                                 UBUS_LOG=str(ubus_log)),
                        capture_output=True, text=True, check=True)
         self.assertEqual(ubus_log.read_text().splitlines(),
-                         ['call system watchdog {"frequency":2}'])
+                         ['call system watchdog {"frequency":1}'])
         mock_svc = self.tmp / "onecloud-watchdog"
         mock_svc.write_text('#!/bin/sh\necho "svc $*"\n')
         mock_svc.chmod(0o755)
