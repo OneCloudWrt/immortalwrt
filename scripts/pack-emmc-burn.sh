@@ -53,15 +53,15 @@ for item in boot.scr uImage dtb; do
     test -s "$WORK_DIR/$item"
 done
 e2fsck -fn "$root"
-for tool in /etc/openclash/core/clash_meta /usr/sbin/install-to-emmc /usr/sbin/expand-rootfs /sbin/cpuinfo /usr/libexec/platform/packet-steering.sh /etc/openclash/custom/openclash_custom_overwrite.sh /etc/init.d/onecloud-watchdog; do
+for tool in /usr/bin/sing-box /usr/sbin/install-to-emmc /usr/sbin/expand-rootfs /sbin/cpuinfo /usr/libexec/platform/packet-steering.sh /etc/init.d/momo /etc/init.d/onecloud-watchdog; do
     debugfs -R "stat $tool" "$root" | grep -Eq 'Mode: +0?755'
 done
 debugfs -R "cat /usr/share/rpcd/acl.d/luci-mod-status-autocore.json" "$root" | grep -F '"getCPUInfo"' >/dev/null
 debugfs -R "cat /etc/uci-defaults/99-onecloud-init" "$root" > "$WORK_DIR/init"
 test -s "$WORK_DIR/init"
 if grep -q '__LAN_' "$WORK_DIR/init"; then exit 1; fi
-debugfs -R "dump /etc/openclash/core/clash_meta $WORK_DIR/meta" "$root"
-readelf -h "$WORK_DIR/meta" | grep -Eq 'Machine: +ARM$'
+debugfs -R "dump /usr/bin/sing-box $WORK_DIR/sing-box" "$root"
+readelf -h "$WORK_DIR/sing-box" | grep -Eq 'Machine: +ARM$'
 debugfs -R "dump /lib/upgrade/platform.sh $WORK_DIR/platform.sh" "$root"
 cmp files/lib/upgrade/platform.sh "$WORK_DIR/platform.sh"
 (

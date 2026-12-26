@@ -44,7 +44,7 @@ uci set network.lan6.proto=dhcpv6 || exit 1
 uci set network.lan6.reqprefix=no || exit 1
 uci set network.lan6.peerdns=0 || exit 1
 
-# Keep flow offloading and fullcone disabled for OpenClash TProxy / Fake-IP compatibility
+# Keep flow offloading and fullcone disabled so forwarded traffic traverses the transparent proxy rules
 uci set "firewall.@defaults[0].flow_offloading=0" || exit 1
 uci set "firewall.@defaults[0].flow_offloading_hw=0" || exit 1
 uci set "firewall.@defaults[0].fullcone=0" || exit 1

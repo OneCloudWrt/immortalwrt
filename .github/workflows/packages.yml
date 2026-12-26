@@ -26,4 +26,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify package installation with the pinned ImageBuilder
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: scripts/build.sh --check-packages

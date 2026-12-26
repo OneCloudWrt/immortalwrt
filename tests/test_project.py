@@ -1,10 +1,10 @@
-import gzip
 import hashlib
 import json
 import os
 import shutil
 import struct
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,8 +28,7 @@ class ProjectTests(unittest.TestCase):
         for rel in (
             "files/etc/sysctl.d/99-onecloud.conf",
             "files/usr/libexec/platform/packet-steering.sh",
-            "files/etc/uci-defaults/zz-onecloud-openclash",
-            "files/etc/openclash/custom/openclash_custom_overwrite.sh",
+            "files/etc/uci-defaults/zz-onecloud-momo",
             "files/etc/init.d/onecloud-watchdog",
             "files/etc/uci-defaults/98-onecloud-watchdog",
         ):
@@ -72,15 +71,17 @@ image manifest:
 \t@test "$(PROFILE)" = thunder-onecloud
 \t@echo index > packages/packages.adb
 \t@echo "$(MESSAGE)"
-\t@grep -qx signed "$(filter %.apk,$(PACKAGES))"
-\t@test -z "$(filter luci-app-openclash,$(PACKAGES))"
-\t@for pkg in $(filter-out -% %.apk,$(PACKAGES)); do echo "$$pkg - 1"; done > test.manifest
-\t@echo "luci-app-openclash - $$VERSION" >> test.manifest
+\t@test "$(words $(filter %.apk,$(PACKAGES)))" = 3
+\t@for apk in $(filter %.apk,$(PACKAGES)); do grep -qx signed "$$apk" || exit 1; done
+\t@for pkg in $(filter-out -% %.apk sing-box,$(PACKAGES)); do echo "$$pkg - 1"; done > test.manifest
+\t@echo "momo - 1" >> test.manifest
+\t@echo "luci-i18n-momo-zh-cn - 1" >> test.manifest
+\t@echo "luci-app-momo - $$VERSION" >> test.manifest
+\t@echo "sing-box - $$CORE" >> test.manifest
 \t@echo "kernel - $$KERNEL~test-r1" >> test.manifest
 ifeq ($(MAKECMDGOALS),image)
 \t@test "$(ROOTFS_PARTSIZE)" = 128
-\t@test -x "$(FILES)/etc/openclash/core/clash_meta"
-\t@grep -qx "test core" "$(FILES)/etc/openclash/core/clash_meta"
+\t@test -x "$(FILES)/etc/uci-defaults/zz-onecloud-momo"
 \t@grep -q '192.168.1.250' "$(FILES)/etc/uci-defaults/99-onecloud-init"
 \t@mkdir -p bin/targets/amlogic/meson8b
 \t@cp test.manifest bin/targets/amlogic/meson8b/
@@ -96,16 +97,27 @@ endif
             subprocess.run(["zstd", "-fq", "builder.tar", "-o", archive], cwd=self.tmp, check=True)
 
         pack()
-        (self.tmp / "plugin").write_bytes(b"test apk")
-        core = self.tmp / "meta.gz"
-        core.write_bytes(gzip.compress(b"test core\n"))
+        plugin = self.tmp / "plugin.tar.gz"
+        packages = {"momo": "1", "luci-app-momo": "1", "luci-i18n-momo-zh-cn": "1"}
+        (self.tmp / "index.json").write_text(json.dumps({"packages": packages}))
+        with tarfile.open(plugin, "w:gz") as bundle:
+            bundle.add(self.tmp / "index.json", "index.json")
+            for name in packages:
+                apk_file = self.tmp / f"{name}-1.apk"
+                apk_file.write_bytes(b"test apk")
+                bundle.add(apk_file, apk_file.name)
+        valid_plugin = plugin.read_bytes()
         stubs = {
             "bin/git": 'test "$1" = rev-parse; echo project',
+            "bin/gh": """
+test "$1 $2 $3" = 'run download 123'
+test "$4 $5 $6 $7 $8" = '--repo OneCloudWrt/imagebuilder --name imagebuilder --dir'
+cp imagebuilder.tar.zst "$9/"
+""",
             "bin/curl": """
 case "$4" in
-    */mihomo-linux-armv7-*.gz) cp meta.gz "$6" ;;
     */imagebuilder.tar.zst) cp imagebuilder.tar.zst "$6" ;;
-    */luci-app-openclash-*.apk) cp plugin "$6" ;;
+    */momo_arm_cortex-a5_vfpv4-openwrt-25.12.tar.gz) cp plugin.tar.gz "$6" ;;
     *) exit 1 ;;
 esac""",
             "scripts/pack-emmc-burn.sh": """
@@ -118,39 +130,40 @@ for ext in img.gz burn.img.xz sysupgrade.tar; do echo test > "$2/immortalwrt-one
             path.chmod(0o755)
         versions = self.tmp / "config/versions.env"
         version = next(line.split("=v")[1] for line in versions.read_text().splitlines()
-                       if line.startswith("OPENCLASH_TAG="))
+                       if line.startswith("MOMO_TAG="))
 
-        def run(*args, kernel="6.12.103", message="ok", plugin=version):
+        def run(*args, kernel="6.12.103", message="ok", plugin=version, core="1.12.25-r1", local=""):
             return subprocess.run(["bash", Path("scripts/build.sh").resolve(), *args], cwd=self.tmp,
                                   env=dict(PATH=f"{tools}:{os.environ['PATH']}", VERSION=plugin,
-                                           KERNEL=kernel, MESSAGE=message),
+                                           KERNEL=kernel, MESSAGE=message, CORE=core, IB_ARCHIVE=local),
                                   capture_output=True, text=True)
 
         with versions.open("a") as f:
             f.write("\nIB_TAG=test\nIB_SHA256=\n")
         self.assertIn("Set IB_TAG", run().stderr)
         with versions.open("a") as f:
-            for key, name in (("IB", archive), ("OPENCLASH", self.tmp / "plugin"), ("MIHOMO", core)):
+            for key, name in (("IB", archive), ("MOMO", plugin)):
                 f.write(f"{key}_SHA256={hashlib.sha256(name.read_bytes()).hexdigest()}\n")
-        (self.tmp / "plugin").write_bytes(b"corrupt")
+        self.assertNotEqual(run("--check-packages", local=plugin).returncode, 0)
+        self.assertEqual(run("--check-packages", local=archive).returncode, 0)
+        plugin.write_bytes(b"corrupt")
         self.assertNotEqual(run().returncode, 0)
         self.assertFalse((self.tmp / "out").exists())
-        (self.tmp / "plugin").write_bytes(b"test apk")
+        plugin.write_bytes(valid_plugin)
         self.assertNotEqual(run(message="ERROR: broken APK index").returncode, 0)
         self.assertFalse((self.tmp / "out").exists())
-        valid_core = core.read_bytes()
-        core.write_bytes(gzip.compress(b"test core\n", mtime=1))
-        self.assertNotEqual(run().returncode, 0)
-        core.rename(self.tmp / "bad.gz")
+        self.assertIn("Expected sing-box", run("--check-packages", core="1.11.0").stderr)
         result = run("--check-packages")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Expected OpenClash", run("--check-packages", plugin="0.1").stderr)
+        self.assertIn("Expected Momo", run("--check-packages", plugin="0.1").stderr)
         self.assertFalse((self.tmp / "out").exists())
-        core.write_bytes(valid_core)
+        with versions.open("a") as f:
+            f.write("IB_TAG=run-123\n")
         result = run()
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         info = json.loads((self.tmp / "out/build-info.json").read_text())
-        self.assertIn(f"MIHOMO_VER={info['mihomo']}", versions.read_text().splitlines())
+        self.assertEqual(info["sing_box"], "1.12.25-r1")
+        self.assertEqual(info["momo"], version)
         self.assertTrue((self.tmp / "out/sha256sums.txt").is_file())
         self.assertIn(metadata, (self.tmp / "out/versions.env").read_text())
         self.assertTrue((self.tmp / "out/onecloud-v25.12.2-local.img.gz").is_file())
@@ -339,50 +352,24 @@ logger() { echo "$*" >&2; }
         self.assertEqual(new_irq.read_text().strip(), "3")
         self.assertEqual(affinity.read_text().strip(), "0-3")
 
-    def test_openclash_defaults(self):
-        fake_uci = self.tmp / "uci"
-        fake_uci.write_text('#!/bin/sh\n[ "$*" = "-q batch" ] && cat\n')
-        fake_uci.chmod(0o755)
+    def test_momo_defaults(self):
+        script = Path("files/etc/uci-defaults/zz-onecloud-momo")
+        uci = self.tmp / "uci"
+        uci.write_text('#!/bin/sh\necho "$*"\n[ "$*" != "$FAIL" ]\n')
+        uci.chmod(0o755)
         env = dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin")
-        oc_cfg = self.tmp / "openclash"
-        oc_cfg.touch()
-        oc_script = Path("files/etc/uci-defaults/zz-onecloud-openclash").read_text().replace(
-            "/etc/config/openclash", str(oc_cfg)
-        )
-        res = subprocess.run(["sh", "-c", oc_script], env=env, capture_output=True, text=True)
-        self.assertEqual(res.returncode, 0, res.stderr)
-        oc_log = res.stdout
-        for key in ("operation_mode", "en_mode"):
-            self.assertIn(f"set openclash.config.{key}='redir-host'", oc_log)
-        self.assertIn("set openclash.config.enable_redirect_dns='2'", oc_log)
-        self.assertIn("set openclash.config.ipv6_enable='1'", oc_log)
-        self.assertIn("set openclash.config.router_self_proxy='0'", oc_log)
-        self.assertIn("set openclash.config.intranet_allowed='0'", oc_log)
-        self.assertIn("set openclash.config.geodata_loader='0'", oc_log)
-        self.assertIn("set openclash.config.enable_meta_sniffer='1'", oc_log)
-        self.assertIn("set openclash.config.enable_meta_sniffer_pure_ip='1'", oc_log)
-        self.assertNotIn("set openclash.config.enable_meta_sniffer_custom=", oc_log)
-        self.assertIn("set openclash.config.skip_proxy_address='1'", oc_log)
-        for key, hour in (
-            ("geo_update_day_time", "2"),
-            ("geoip_update_day_time", "3"),
-            ("geosite_update_day_time", "4"),
-            ("chnr_update_day_time", "5"),
-        ):
-            self.assertIn(f"set openclash.config.{key}='{hour}'", oc_log)
-        self.assertIn("commit openclash", oc_log)
-
-    def test_openclash_custom_overwrite(self):
-        overwrite = Path("files/etc/openclash/custom/openclash_custom_overwrite.sh")
-        self.assertTrue(os.access(overwrite, os.X_OK))
-        helper_dir = self.tmp / "openclash"
-        helper_dir.mkdir()
-        (helper_dir / "ruby.sh").write_text('ruby_delete() { printf "%s|%s|%s\\n" "$1" "$2" "$3"; }\n')
-        (helper_dir / "log.sh").write_text('LOG_TIP() { :; }\n')
-        script = overwrite.read_text().replace("/usr/share/openclash", str(helper_dir))
-        res = subprocess.run(["sh", "-c", script, "overwrite", "/tmp/config.yaml"],
-                             capture_output=True, text=True, check=True)
-        self.assertEqual(res.stdout.splitlines(), ["/tmp/config.yaml||ntp"])
+        result = subprocess.run(["sh", script], env=env, capture_output=True, text=True, check=True)
+        for setting in ("sing-box.main.enabled=0", "momo.config.enabled=0",
+                        "momo.proxy.router_proxy=0", "momo.proxy.lan_proxy=1",
+                        "momo.proxy.tcp_mode=redirect", "momo.proxy.udp_mode=tproxy",
+                        "momo.proxy.ipv4_dns_hijack=1", "momo.proxy.ipv6_dns_hijack=0",
+                        "momo.proxy.ipv4_proxy=1", "momo.proxy.ipv6_proxy=0"):
+            self.assertIn(f"set {setting}", result.stdout.splitlines())
+        self.assertEqual(result.stdout.splitlines()[-1], "commit momo")
+        env["FAIL"] = "set momo.proxy.udp_mode=tproxy"
+        result = subprocess.run(["sh", script], env=env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("commit momo", result.stdout)
 
     def test_watchdog_service(self):
         init_script = Path("files/etc/init.d/onecloud-watchdog")

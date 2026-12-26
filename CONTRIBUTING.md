@@ -1,12 +1,12 @@
 # 参与贡献
 
-欢迎提交实测记录、错误修复和文档改进。请围绕 WS1608 单网口 OpenClash 旁路由，每个 PR 聚焦一个问题。引入上游文件时保留版权信息，注明来源、commit 和修改理由。
+欢迎提交实测记录、错误修复和文档改进。请围绕 WS1608 单网口 Momo + sing-box 旁路由，每个 PR 聚焦一个问题。引入上游文件时保留版权信息，注明来源、commit 和修改理由。
 
 提交前在仓库根目录执行：
 
 ```bash
 python3 -m unittest discover -s tests -v
-shellcheck -e SC1091 scripts/*.sh files/usr/sbin/* files/etc/init.d/* files/etc/uci-defaults/* files/etc/openclash/custom/*.sh files/usr/libexec/platform/*.sh
+shellcheck -e SC1091 scripts/*.sh files/usr/sbin/* files/etc/init.d/* files/etc/uci-defaults/* files/usr/libexec/platform/*.sh
 shellcheck -s dash -e SC1091,SC3040 files/lib/upgrade/platform.sh
 shellcheck -s bash -e SC2034 files/usr/lib/onecloud-disk.sh
 actionlint

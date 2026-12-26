@@ -16,7 +16,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/lint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint"
       - run: |
-          shellcheck -e SC1091 scripts/*.sh files/usr/sbin/* files/etc/init.d/* files/etc/uci-defaults/* files/etc/openclash/custom/*.sh files/usr/libexec/platform/*.sh
+          shellcheck -e SC1091 scripts/*.sh files/usr/sbin/* files/etc/init.d/* files/etc/uci-defaults/* files/usr/libexec/platform/*.sh
           shellcheck -s dash -e SC1091,SC3040 files/lib/upgrade/platform.sh
           shellcheck -s bash -e SC2034 files/usr/lib/onecloud-disk.sh
       - name: Install BusyBox for upgrade tests

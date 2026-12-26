@@ -162,7 +162,6 @@ dd() {
         self.write("shadow", "root:existing:0:0:99999:7:::\n")
         for path in Path("files/etc/uci-defaults").glob("*onecloud*"):
             script = path.read_text().replace("/sysupgrade.tgz", str(work / "root/sysupgrade.tgz"))
-            script = script.replace("/etc/config/openclash", str(self.image))
             script = script.replace("/etc/shadow", str(self.base / "shadow"))
             subprocess.run(["sh", "-c", "passwd() { exit 43; }\nuci() { exit 42; }\n" + script], check=True)
         self.assertEqual((work / "boot/uImage").read_bytes(), self.payload["uImage"])

@@ -1,18 +1,18 @@
-# 玩客云 WS1608 · ImmortalWrt + OpenClash
+# 玩客云 WS1608 · ImmortalWrt + Momo
 
-基于 **ImmortalWrt 25.12.2**，内置中文 LuCI 和 OpenClash，预设 **Redir-Host + 规则模式**。
+基于 **ImmortalWrt 25.12.2**，内置中文 LuCI、[Momo](https://github.com/nikkinikki-org/OpenWrt-momo) 和 sing-box。默认关闭代理，导入配置后可为指定客户端分流。
 
-[下载固件](https://github.com/OneCloudWrt/immortalwrt/releases) · [刷机指南](docs/flashing.md) · [常见问题](docs/flashing.md#恢复与排障) · [自定义构建](docs/building.md)
+[刷机指南](docs/flashing.md) · [常见问题](docs/flashing.md#恢复与排障) · [自定义构建](docs/building.md)
 
-- **国内分流**。中国大陆 IP 默认直连，GeoIP、GeoSite 和 CHNRoute 数据自动更新。
-- **S805 四核调优**。调频、收包和网卡中断分核运行，国内直连下载实测跑满宽带。
+- **IPv4 透明代理**。TCP 使用 Redirect，UDP 使用 TPROXY。保留地址默认绕过，其他目的地由 sing-box 配置决定出口。
+- **S805 四核调优**。调频、收包和网卡中断分核运行。
 - **单网口旁路由**。支持原生 IPv6 出站和 IPv6 代理节点。默认启用 LAN 地址伪装，关闭 DHCP 服务和 IPv6 路由通告，由主路由统一分配地址。
 
 自定义固件统一使用[玩客云专用 ImageBuilder](https://github.com/OneCloudWrt/imagebuilder)。更新软件和配置请看[打包指南](docs/building.md)。
 
 ## 下载与刷机
 
-已在迅雷玩客云 WS1608（Amlogic S805，8 GB eMMC）上刷入并运行。在 [Releases](https://github.com/OneCloudWrt/immortalwrt/releases) 的 **Assets** 中选择一个镜像，并下载 `sha256sums.txt`。
+本分支面向迅雷玩客云 WS1608，尚未实机验证。请从 `momo` 分支的 [Actions 构建](https://github.com/OneCloudWrt/immortalwrt/actions/workflows/build.yml) 下载 `firmware`，解压后选择镜像和同包的 `sha256sums.txt`。从其他代理方案切换时，先备份，再进行不保留配置的升级，以应用新默认值。
 
 | 启动方式 | 下载文件 | 刷写工具 |
 |---|---|---|
@@ -22,7 +22,7 @@
 
 **线刷会覆盖 eMMC 上的系统和引导程序。** 请先备份数据、准备恢复镜像并[校验下载](docs/flashing.md#校验下载)。不要将 `*.img.gz` 直接写入 eMMC。
 
-外置系统可[迁移到 eMMC](docs/flashing.md#迁移到-emmc)。根文件系统初始大小为 128 MiB。首次线刷或外置启动后，请先[扩容](docs/flashing.md#扩容)，再启动 OpenClash。
+外置系统可[迁移到 eMMC](docs/flashing.md#迁移到-emmc)。根文件系统初始大小为 128 MiB。首次线刷或外置启动后，请先[扩容](docs/flashing.md#扩容)，再启动 Momo。
 
 旧版固件缺少升级入口时，先按[首次接入说明](docs/online-upgrade.md)安装平台脚本。原生升级尚待实机刷写验证。
 
@@ -45,16 +45,21 @@
 
 </details>
 
-## 配置 OpenClash 和客户端
+## 配置 Momo 和客户端
 
-将玩客云接入主路由的 LAN 口，电脑恢复自动获取 IP。固件已预装 ARMv7 版 mihomo。首次线刷或外置启动后，**请先[扩容](docs/flashing.md#扩容)，再启动 OpenClash**，以便存放订阅和 Geo 数据。
+1. 将玩客云接入主路由 LAN 口，电脑恢复自动获取 IP。先完成[扩容](docs/flashing.md#扩容)并确认系统时间和 DNS 正常。
+2. 打开 **服务 → Momo**，导入可信的完整 sing-box JSON 配置或对应订阅，选择该配置。仅有节点列表不能直接启动透明代理。无需另行启动 sing-box 服务。
+3. 核对下表中的入站标签、类型和端口，确保 DNS 入站有对应的 `hijack-dns` 路由规则。由 Momo 管理防火墙和策略路由，避免同时启用 TUN 自动路由。
+4. 启用 Momo，检查日志和运行状态。将一台测试设备的 **IPv4 网关和 DNS** 都设为玩客云（默认 `192.168.1.250`），验证域名解析、局域网访问和代理出口后再调整其他设备。
 
-订阅入口在 **服务 → OpenClash → 配置订阅**。
+| 入站标签 | 类型 | 用途 |
+|---|---|---|
+| `redirect-in` | `redirect` | TCP |
+| `tproxy-in` | `tproxy` | UDP |
+| `dns-in` | `direct` | TCP/UDP 53 的 DNS 请求 |
 
-需要分流的设备将 **IPv4 网关和 DNS** 都设为玩客云的地址（默认 `192.168.1.250`）。使用 IPv6 代理节点时，请保留主路由 LAN 侧 IPv6。OpenClash 默认不向客户端返回 AAAA 记录，但终端仍可从主路由获取 IPv6 地址。若要避免终端经主路由直连 IPv6，可在分流设备上关闭 IPv6。可在 OpenClash 的连接页面核对该设备的流量。
+三个入站都需设置互不冲突的 `listen_port`，并能接收 IPv4 流量。详见 [Momo 使用说明](https://github.com/nikkinikki-org/OpenWrt-momo/wiki)。
 
-### 更新 mihomo
-
-在 OpenClash 中检查运行中的核心版本并按需更新。若需手动安装，可从 [mihomo 官方发布页](https://github.com/MetaCubeX/mihomo/releases) 下载 Linux ARMv7 版，核对压缩包的 SHA256 后，在 **OpenClash → 配置管理** 中选择 Meta 核心并上传 `.gz` 文件。重启 OpenClash 后确认版本。
+玩客云本机直连。主路由通告的 IPv6 默认路由可能让客户端绕过旁路由，需要全程分流时请在这些客户端关闭 IPv6。加密 DNS 也不受 53 端口劫持控制。停用 Momo 后客户端仍可能直连，恢复原网络时将网关和 DNS 改回自动获取。
 
 [贡献指南](CONTRIBUTING.md) · [安全反馈](SECURITY.md) · [许可证](LICENSE) · [上游项目及致谢](NOTICE)

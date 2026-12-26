@@ -7,8 +7,8 @@ OneCloud ImmortalWrt eMMC
 - OneCloud ImageBuilder https://github.com/OneCloudWrt/imagebuilder
 - ImmortalWrt https://github.com/immortalwrt/immortalwrt
 - LuCI https://github.com/immortalwrt/luci
-- OpenClash https://github.com/vernesong/OpenClash
-- mihomo https://github.com/MetaCubeX/mihomo
+- Momo https://github.com/nikkinikki-org/OpenWrt-momo
+- sing-box https://github.com/SagerNet/sing-box
 - Linux https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
 - U-Boot https://github.com/hzyitc/u-boot
 - AmlImg https://github.com/hzyitc/AmlImg

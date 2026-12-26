@@ -14,7 +14,7 @@ if [[ $target == image && -e out ]]; then
     exit 1
 fi
 if [[ -z "$IB_TAG" || ! "$IB_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-    echo "Set IB_TAG and IB_SHA256 in config/versions.env from the same OneCloud ImageBuilder release." >&2
+    echo "Set IB_TAG and IB_SHA256 in config/versions.env from the same OneCloud ImageBuilder build." >&2
     exit 1
 fi
 tmp=$(mktemp -d)
@@ -30,9 +30,15 @@ fetch() {
     echo "$3  $2" | sha256sum -c -
 }
 
-release="https://github.com/OneCloudWrt/imagebuilder/releases/download/$IB_TAG"
-fetch "$release/imagebuilder.tar.zst" \
-    "$tmp/imagebuilder.tar.zst" "$IB_SHA256"
+if [[ -n ${IB_ARCHIVE:-} ]]; then
+    cp "$IB_ARCHIVE" "$tmp/imagebuilder.tar.zst"
+elif [[ $IB_TAG =~ ^run-([0-9]+)$ ]]; then
+    gh run download "${BASH_REMATCH[1]}" --repo OneCloudWrt/imagebuilder --name imagebuilder --dir "$tmp"
+else
+    release="https://github.com/OneCloudWrt/imagebuilder/releases/download/$IB_TAG"
+    curl -fsSL --retry 3 "$release/imagebuilder.tar.zst" -o "$tmp/imagebuilder.tar.zst"
+fi
+echo "$IB_SHA256  $tmp/imagebuilder.tar.zst" | sha256sum -c -
 zstd -dc "$tmp/imagebuilder.tar.zst" | tar -xf - --strip-components=1 -C "$ib"
 for key in USE_APK SIGNATURE_CHECK TARGET_amlogic_meson8b_DEVICE_thunder-onecloud TARGET_ROOTFS_EXT4FS; do
     grep -Fx "CONFIG_$key=y" "$ib/.config" || { echo "Incompatible ImageBuilder: $key" >&2; exit 1; }
@@ -49,28 +55,32 @@ if [[ ! $IMMORTAL_TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ||
     echo 'Invalid ImageBuilder version metadata' >&2
     exit 1
 fi
-apk="luci-app-openclash-${OPENCLASH_TAG#v}.apk"
-fetch "https://github.com/vernesong/OpenClash/releases/download/$OPENCLASH_TAG/$apk" \
-    "$tmp/$apk" "$OPENCLASH_SHA256"
-# Sign only the checksum-verified APK with this build's temporary key.
-# An explicit path pins the file even if LuCI offers the same name and version.
+series=${IMMORTAL_TAG#v}
+momo_archive="momo_arm_cortex-a5_vfpv4-openwrt-${series%.*}.tar.gz"
+fetch "https://github.com/nikkinikki-org/OpenWrt-momo/releases/download/$MOMO_TAG/$momo_archive" \
+    "$tmp/momo.tar.gz" "$MOMO_SHA256"
+mkdir "$tmp/momo"
+tar -xzf "$tmp/momo.tar.gz" -C "$tmp/momo"
 make -C "$ib" _check_keys
-"$ib/staging_dir/host/bin/apk" adbsign --allow-untrusted --sign "$ib/keys/local-private-key.pem" "$tmp/$apk"
-packages=$(awk -v file="$tmp/$apk" 'NF && $1 !~ /^#/ {print ($1 == "luci-app-openclash" ? file : $1)}' \
-    config/onecloud.config | paste -sd ' ' -)
+# Pin all three APKs by path, even when an online feed offers the same names.
+packages=()
+while read -r package _; do
+    case "$package" in
+        ""|\#*) continue ;;
+        momo|luci-app-momo|luci-i18n-momo-zh-cn)
+            version=$(jq -er --arg name "$package" '.packages[$name]' "$tmp/momo/index.json")
+            package="$tmp/momo/$package-$version.apk"
+            "$ib/staging_dir/host/bin/apk" adbsign --allow-untrusted --sign "$ib/keys/local-private-key.pem" "$package"
+            ;;
+    esac
+    packages+=("$package")
+done < config/onecloud.config
 
-args=(PROFILE=thunder-onecloud PACKAGES="$packages")
+args=(PROFILE=thunder-onecloud PACKAGES="${packages[*]}")
 if [[ $target == image ]]; then
     args+=(FILES="$tmp/files" ROOTFS_PARTSIZE=128)
     tag=$IMMORTAL_TAG-${REVISION:-local}
     if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
-
-    fetch "https://github.com/MetaCubeX/mihomo/releases/download/$MIHOMO_VER/mihomo-linux-armv7-$MIHOMO_VER.gz" \
-        "$tmp/meta.gz" "$MIHOMO_SHA256"
-    core="$tmp/files/etc/openclash/core"
-    mkdir -p "$core"
-    gzip -dc "$tmp/meta.gz" > "$core/clash_meta"
-    chmod 755 "$core/clash_meta"
 fi
 
 make -C "$ib" "$target" "${args[@]}" \
@@ -84,7 +94,7 @@ if [[ $target == manifest ]]; then
 else
     cp "$bin"/*.manifest "$manifest"
 fi
-for package in autocore ethtool kmod-tcp-bbr kmod-tun kmod-nft-tproxy dnsmasq-full luci-app-openclash luci-compat; do
+for package in autocore ethtool kmod-tcp-bbr kmod-tun kmod-nft-tproxy dnsmasq-full kmod-dummy kmod-netlink-diag momo luci-app-momo luci-i18n-momo-zh-cn sing-box; do
     grep "^$package " "$manifest"
 done
 kernel=$(awk '$1=="kernel"{print $NF}' "$manifest")
@@ -92,11 +102,16 @@ if [[ $kernel != "$KERNEL_VERSION"~* || ! -s "$ib/packages/kernel-$kernel.apk" ]
     echo "Expected kernel $KERNEL_VERSION with the ImageBuilder ABI, found $kernel" >&2
     exit 1
 fi
-openclash=$(awk '$1=="luci-app-openclash"{print $NF}' "$manifest")
-[[ ${openclash%%-*} == "${OPENCLASH_TAG#v}" ]] || {
-    echo "Expected OpenClash $OPENCLASH_TAG, found $openclash" >&2
+momo=$(awk '$1=="luci-app-momo"{print $NF}' "$manifest")
+[[ ${momo%%-*} == "${MOMO_TAG#v}" ]] || {
+    echo "Expected Momo $MOMO_TAG, found $momo" >&2
     exit 1
 }
+sing_box=$(awk '$1=="sing-box"{print $NF}' "$manifest")
+if [[ ! $sing_box =~ ^1\.([0-9]+)\. || ${BASH_REMATCH[1]} -lt 12 ]]; then
+    echo "Expected sing-box 1.12 or newer, found $sing_box" >&2
+    exit 1
+fi
 if [[ $target == manifest ]]; then exit 0; fi
 
 mkdir out
@@ -108,11 +123,11 @@ cat config/versions.env "$ib/versions.env" > out/versions.env
 cp LICENSE NOTICE out/
 jq -n --arg project "$(git rev-parse HEAD)" --arg upstream "$IMMORTAL_COMMIT" \
     --arg kernel "$KERNEL_VERSION" --arg tag "$tag" --arg uboot "$UBOOT_TAG" \
-    --arg builder "$IB_TAG" --arg mihomo "$MIHOMO_VER" \
+    --arg builder "$IB_TAG" --arg sing_box "$sing_box" \
     --arg ip "$LAN_IP" --arg gw "$LAN_GW" --arg built "$(date -u +%FT%TZ)" \
-    --arg openclash "$openclash" \
+    --arg momo "$momo" \
     '{project:$project, upstream:$upstream, kernel:$kernel, tag:$tag, uboot:$uboot,
-      imagebuilder:$builder, openclash:$openclash, mihomo:$mihomo,
+      imagebuilder:$builder, momo:$momo, sing_box:$sing_box,
       lan_ip:$ip, gateway:$gw, built_at:$built}' > out/build-info.json
 (
     cd out

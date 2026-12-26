@@ -36,6 +36,8 @@ jobs:
       - run: python3 -m unittest discover -s tests
       - name: Assemble and verify firmware with ImageBuilder
         id: firmware
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: scripts/build.sh
       - name: Upload firmware images and build metadata
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -72,10 +74,10 @@ jobs:
           repo="$GITHUB_SERVER_URL/$GH_REPO"
           src="$repo/blob/$GITHUB_SHA"
           jq -er --arg src "$src" --arg run "$repo/actions/runs/$GITHUB_RUN_ID" '
-            "玩客云 WS1608 · ImmortalWrt \(.tag) · Linux \(.kernel) · OpenClash \(.openclash)",
+            "玩客云 WS1608 · ImmortalWrt \(.tag) · Linux \(.kernel) · Momo \(.momo)",
             "",
             "- 根镜像缩小至 128 MiB。旧版升级脚本只接受 512 MiB，请先更新脚本，切勿强制刷写。",
-            "- 预装 mihomo \(.mihomo)（ARMv7）。首次线刷或外置启动后请先[扩容](\($src)/docs/flashing.md#扩容)，再启动 OpenClash 或更新数据。",
+            "- 预装 sing-box \(.sing_box)（ARMv7）。首次线刷或外置启动后请先[扩容](\($src)/docs/flashing.md#扩容)，再启动 Momo 或更新数据。",
             "- 已支持原生升级的 eMMC 系统在 LuCI「备份与升级」上传 `*.sysupgrade.tar`。请先阅读[升级说明](\($src)/docs/online-upgrade.md)。",
             "- eMMC 线刷下载 `*.burn.img.xz`，U 盘或 TF 卡启动下载 `*.img.gz`。",
             "- **线刷会覆盖 eMMC 数据和引导程序。** 请先备份，再按[刷机指南](\($src)/docs/flashing.md)用 `sha256sums.txt` 校验压缩包。",
