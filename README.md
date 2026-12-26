@@ -1,10 +1,10 @@
 # 玩客云 WS1608 · ImmortalWrt + Momo
 
-基于 **ImmortalWrt 25.12.2**，内置中文 LuCI、[Momo](https://github.com/nikkinikki-org/OpenWrt-momo) 和 sing-box。默认关闭代理，导入配置后可为指定客户端分流。
+基于 **ImmortalWrt 25.12.2**，内置中文 LuCI、[Momo](https://github.com/nikkinikki-org/OpenWrt-momo) 和支持 Naive 出站的官方 ARMv7 musl 版 sing-box。默认关闭代理，导入配置后可为指定客户端分流。
 
 [刷机指南](docs/flashing.md) · [常见问题](docs/flashing.md#恢复与排障) · [自定义构建](docs/building.md)
 
-- **IPv4 透明代理**。TCP 使用 Redirect，UDP 使用 TPROXY。保留地址默认绕过，其他目的地由 sing-box 配置决定出口。
+- **IPv4 透明代理**。TCP 使用 Redirect，UDP 使用 TPROXY。保留地址和中国大陆 IPv4 地址默认直连，普通 DNS 请求仍由 Momo 接管。
 - **S805 四核调优**。调频、收包和网卡中断分核运行。
 - **单网口旁路由**。支持原生 IPv6 出站和 IPv6 代理节点。默认启用 LAN 地址伪装，关闭 DHCP 服务和 IPv6 路由通告，由主路由统一分配地址。
 
@@ -59,6 +59,8 @@
 | `dns-in` | `direct` | TCP/UDP 53 的 DNS 请求 |
 
 三个入站都需设置互不冲突的 `listen_port`，并能接收 IPv4 流量。详见 [Momo 使用说明](https://github.com/nikkinikki-org/OpenWrt-momo/wiki)。
+
+Momo 使用随包附带的中国大陆 IPv4 地址表。命中绕过规则的连接不会进入 sing-box，也不会显示在其连接面板中。如果需要通过代理访问使用大陆 CDN 的域名，请在 Momo 中关闭大陆 IPv4 绕过。
 
 玩客云本机直连。主路由通告的 IPv6 默认路由可能让客户端绕过旁路由，需要全程分流时请在这些客户端关闭 IPv6。加密 DNS 也不受 53 端口劫持控制。停用 Momo 后客户端仍可能直连，恢复原网络时将网关和 DNS 改回自动获取。
 

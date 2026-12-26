@@ -56,6 +56,17 @@ class ProjectTests(unittest.TestCase):
         apk = ib / "staging_dir/host/bin/apk"
         apk.parent.mkdir(parents=True)
         apk.write_text("""#!/bin/sh -e
+if [ "$1" = mkpkg ]; then
+    shift
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --files) test -x "$2/usr/bin/sing-box"; test -s "$2/usr/share/licenses/sing-box/LICENSE" ;;
+            --output) echo 'test apk' > "$2" ;;
+        esac
+        shift 2
+    done
+    exit 0
+fi
 test "$1" = adbsign
 test "$3" = --sign
 test -s "$4"
@@ -63,6 +74,9 @@ grep -qx 'test apk' "$5"
 echo signed > "$5"
 """)
         apk.chmod(0o755)
+        fakeroot = apk.with_name("fakeroot")
+        fakeroot.write_text('#!/bin/sh\nexec "$@"\n')
+        fakeroot.chmod(0o755)
         (ib / "Makefile").write_text("""
 _check_keys:
 \t@mkdir -p keys
@@ -71,7 +85,7 @@ image manifest:
 \t@test "$(PROFILE)" = thunder-onecloud
 \t@echo index > packages/packages.adb
 \t@echo "$(MESSAGE)"
-\t@test "$(words $(filter %.apk,$(PACKAGES)))" = 3
+\t@test "$(words $(filter %.apk,$(PACKAGES)))" = 4
 \t@for apk in $(filter %.apk,$(PACKAGES)); do grep -qx signed "$$apk" || exit 1; done
 \t@for pkg in $(filter-out -% %.apk sing-box,$(PACKAGES)); do echo "$$pkg - 1"; done > test.manifest
 \t@echo "momo - 1" >> test.manifest
@@ -107,6 +121,13 @@ endif
                 apk_file.write_bytes(b"test apk")
                 bundle.add(apk_file, apk_file.name)
         valid_plugin = plugin.read_bytes()
+        pins = dict(line.split("=", 1) for line in (self.tmp / "config/versions.env").read_text().splitlines()
+                    if line and not line.startswith("#"))
+        core_version = pins["SING_BOX_VERSION"]
+        core = self.tmp / "core.tar.gz"
+        with tarfile.open(core, "w:gz") as bundle:
+            for name in ("sing-box", "LICENSE"):
+                bundle.add(apk, f"sing-box-{core_version}-linux-armv7-musl/{name}")
         stubs = {
             "bin/git": 'test "$1" = rev-parse; echo project',
             "bin/gh": """
@@ -116,6 +137,7 @@ cp imagebuilder.tar.zst "$9/"
 """,
             "bin/curl": """
 case "$4" in
+    */sing-box-*-linux-armv7-musl.tar.gz) cp core.tar.gz "$6" ;;
     */imagebuilder.tar.zst) cp imagebuilder.tar.zst "$6" ;;
     */momo_arm_cortex-a5_vfpv4-openwrt-25.12.tar.gz) cp plugin.tar.gz "$6" ;;
     *) exit 1 ;;
@@ -132,7 +154,7 @@ for ext in img.gz burn.img.xz sysupgrade.tar; do echo test > "$2/immortalwrt-one
         version = next(line.split("=v")[1] for line in versions.read_text().splitlines()
                        if line.startswith("MOMO_TAG="))
 
-        def run(*args, kernel="6.12.103", message="ok", plugin=version, core="1.12.25-r1", local=""):
+        def run(*args, kernel="6.12.103", message="ok", plugin=version, core=core_version + "-r1", local=""):
             return subprocess.run(["bash", Path("scripts/build.sh").resolve(), *args], cwd=self.tmp,
                                   env=dict(PATH=f"{tools}:{os.environ['PATH']}", VERSION=plugin,
                                            KERNEL=kernel, MESSAGE=message, CORE=core, IB_ARCHIVE=local),
@@ -142,17 +164,21 @@ for ext in img.gz burn.img.xz sysupgrade.tar; do echo test > "$2/immortalwrt-one
             f.write("\nIB_TAG=test\nIB_SHA256=\n")
         self.assertIn("Set IB_TAG", run().stderr)
         with versions.open("a") as f:
-            for key, name in (("IB", archive), ("MOMO", plugin)):
+            for key, name in (("IB", archive), ("MOMO", plugin), ("SING_BOX", core)):
                 f.write(f"{key}_SHA256={hashlib.sha256(name.read_bytes()).hexdigest()}\n")
         self.assertNotEqual(run("--check-packages", local=plugin).returncode, 0)
         self.assertEqual(run("--check-packages", local=archive).returncode, 0)
+        valid_core = core.read_bytes()
+        core.write_bytes(b"corrupt")
+        self.assertNotEqual(run("--check-packages").returncode, 0)
+        core.write_bytes(valid_core)
         plugin.write_bytes(b"corrupt")
         self.assertNotEqual(run().returncode, 0)
         self.assertFalse((self.tmp / "out").exists())
         plugin.write_bytes(valid_plugin)
         self.assertNotEqual(run(message="ERROR: broken APK index").returncode, 0)
         self.assertFalse((self.tmp / "out").exists())
-        self.assertIn("Expected sing-box", run("--check-packages", core="1.11.0").stderr)
+        self.assertIn("Expected sing-box", run("--check-packages", core="1.12.25-r1").stderr)
         result = run("--check-packages")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Expected Momo", run("--check-packages", plugin="0.1").stderr)
@@ -162,7 +188,7 @@ for ext in img.gz burn.img.xz sysupgrade.tar; do echo test > "$2/immortalwrt-one
         result = run()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         info = json.loads((self.tmp / "out/build-info.json").read_text())
-        self.assertEqual(info["sing_box"], "1.12.25-r1")
+        self.assertEqual(info["sing_box"], core_version + "-r1")
         self.assertEqual(info["momo"], version)
         self.assertTrue((self.tmp / "out/sha256sums.txt").is_file())
         self.assertIn(metadata, (self.tmp / "out/versions.env").read_text())
@@ -359,7 +385,10 @@ logger() { echo "$*" >&2; }
         uci.chmod(0o755)
         env = dict(os.environ, PATH=f"{self.tmp}:/usr/bin:/bin")
         result = subprocess.run(["sh", script], env=env, capture_output=True, text=True, check=True)
-        for setting in ("sing-box.main.enabled=0", "momo.config.enabled=0",
+        for setting in ("momo.config.enabled=0",
+                        "momo.procd.rlimit_nofile_soft=65535",
+                        "momo.procd.rlimit_nofile_hard=65535",
+                        "momo.proxy.bypass_china_mainland_ip=1",
                         "momo.proxy.router_proxy=0", "momo.proxy.lan_proxy=1",
                         "momo.proxy.tcp_mode=redirect", "momo.proxy.udp_mode=tproxy",
                         "momo.proxy.ipv4_dns_hijack=1", "momo.proxy.ipv6_dns_hijack=0",

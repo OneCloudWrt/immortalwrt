@@ -3,16 +3,17 @@
 [ -f /sysupgrade.tgz ] && exit 0
 
 # Momo owns the core. Leave management, time sync and subscription fetches direct.
-uci set sing-box.main.enabled=0 || exit 1
-uci commit sing-box || exit 1
 uci set momo.config.enabled=0 || exit 1
 uci set momo.config.test_profile=1 || exit 1
+uci set momo.procd.rlimit_nofile_soft=65535 || exit 1
+uci set momo.procd.rlimit_nofile_hard=65535 || exit 1
 uci set momo.proxy.router_proxy=0 || exit 1
 uci set momo.proxy.lan_proxy=1 || exit 1
 uci set momo.proxy.tcp_mode=redirect || exit 1
 uci set momo.proxy.udp_mode=tproxy || exit 1
 uci set momo.proxy.ipv4_proxy=1 || exit 1
 uci set momo.proxy.ipv4_dns_hijack=1 || exit 1
+uci set momo.proxy.bypass_china_mainland_ip=1 || exit 1
 uci set momo.proxy.ipv6_proxy=0 || exit 1
 uci set momo.proxy.ipv6_dns_hijack=0 || exit 1
 uci set momo.mixin.ntp_enabled=0 || exit 1

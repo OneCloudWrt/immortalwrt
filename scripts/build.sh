@@ -62,7 +62,27 @@ fetch "https://github.com/nikkinikki-org/OpenWrt-momo/releases/download/$MOMO_TA
 mkdir "$tmp/momo"
 tar -xzf "$tmp/momo.tar.gz" -C "$tmp/momo"
 make -C "$ib" _check_keys
-# Pin all three APKs by path, even when an online feed offers the same names.
+
+# Package the upstream binary under its real dependency name for Momo.
+host="$ib/staging_dir/host"
+core_dir="sing-box-$SING_BOX_VERSION-linux-armv7-musl"
+fetch "https://github.com/SagerNet/sing-box/releases/download/v$SING_BOX_VERSION/$core_dir.tar.gz" \
+    "$tmp/sing-box.tar.gz" "$SING_BOX_SHA256"
+tar -xzf "$tmp/sing-box.tar.gz" -C "$tmp" "$core_dir/sing-box" "$core_dir/LICENSE"
+core="$tmp/core/usr/bin/sing-box"
+mkdir -p "$tmp/core/usr/bin" "$tmp/core/usr/share/licenses/sing-box"
+install -m755 "$tmp/$core_dir/sing-box" "$core"
+install -m644 "$tmp/$core_dir/LICENSE" "$tmp/core/usr/share/licenses/sing-box/LICENSE"
+core_version="$SING_BOX_VERSION-r1"
+core_apk="$tmp/sing-box-$core_version.apk"
+STAGING_DIR_HOST="$host" "$host/bin/fakeroot" "$host/bin/apk" mkpkg \
+    --info "name:sing-box" --info "version:$core_version" --info "arch:arm_cortex-a5_vfpv4" \
+    --info "description:sing-box for Linux ARMv7 musl" --info "license:GPL-3.0-or-later" \
+    --info "url:https://sing-box.sagernet.org/" \
+    --info "depends:ca-bundle kmod-inet-diag kmod-netlink-diag kmod-tun" \
+    --files "$tmp/core" --output "$core_apk"
+
+# Pin locally signed packages by path, including when the feed has the same name.
 packages=()
 while read -r package _; do
     case "$package" in
@@ -70,9 +90,12 @@ while read -r package _; do
         momo|luci-app-momo|luci-i18n-momo-zh-cn)
             version=$(jq -er --arg name "$package" '.packages[$name]' "$tmp/momo/index.json")
             package="$tmp/momo/$package-$version.apk"
-            "$ib/staging_dir/host/bin/apk" adbsign --allow-untrusted --sign "$ib/keys/local-private-key.pem" "$package"
             ;;
+        sing-box) package="$core_apk" ;;
     esac
+    if [[ $package == *.apk ]]; then
+        "$host/bin/apk" adbsign --allow-untrusted --sign "$ib/keys/local-private-key.pem" "$package"
+    fi
     packages+=("$package")
 done < config/onecloud.config
 
@@ -108,15 +131,15 @@ momo=$(awk '$1=="luci-app-momo"{print $NF}' "$manifest")
     exit 1
 }
 sing_box=$(awk '$1=="sing-box"{print $NF}' "$manifest")
-if [[ ! $sing_box =~ ^1\.([0-9]+)\. || ${BASH_REMATCH[1]} -lt 12 ]]; then
-    echo "Expected sing-box 1.12 or newer, found $sing_box" >&2
+if [[ $sing_box != "$core_version" ]]; then
+    echo "Expected sing-box $core_version, found $sing_box" >&2
     exit 1
 fi
 if [[ $target == manifest ]]; then exit 0; fi
 
 mkdir out
 cp "$manifest" out/manifest.txt
-scripts/pack-emmc-burn.sh "$bin" out "$ib/staging_dir/host/bin/fwtool"
+scripts/pack-emmc-burn.sh "$bin" out "$host/bin/fwtool" "$core"
 cp "$ib/.config" out/config.txt
 cp config/onecloud.config out/packages.txt
 cat config/versions.env "$ib/versions.env" > out/versions.env

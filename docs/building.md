@@ -15,11 +15,12 @@
 | 网络参数、首次启动和运维脚本 | 修改 `files/` 下的对应文件 |
 | 添加或移除可用的软件包 | 编辑 `config/onecloud.config`，每行写一个包名。排除默认包时在名称前加减号，例如 `-dnsmasq` |
 | Momo | 更新 `MOMO_TAG` 和对应 OpenWrt 版本、`arm_cortex-a5_vfpv4` 发布压缩包的 `MOMO_SHA256` |
+| sing-box | 更新 `SING_BOX_VERSION` 和官方 Linux ARMv7 musl 压缩包的 `SING_BOX_SHA256` |
 | 内核、设备树、分区布局或缺少的依赖 | 在 ImageBuilder 项目更新并重新发布工具包，再更新本项目的版本和校验值 |
 
 不要混用不同内核 ABI 的 kmod。工具包只携带官方缺少的板级软件包，包括内核、驱动、部分运行库和 `autocore`。LuCI、中文语言包、`dnsmasq-full` 和普通软件从对应版本的 ImmortalWrt 官方 ARM 软件源联网安装。在线软件版本可能变化，以构建产物中的 `manifest.txt` 为准。
 
-构建脚本校验 [Momo 发布包](https://github.com/nikkinikki-org/OpenWrt-momo/releases) 的 SHA256，按包内索引选择服务、LuCI 和简体中文 APK，使用临时密钥签名后通过文件路径交给 ImageBuilder。完整版 `sing-box` 由 ImmortalWrt 软件源提供，打包时检查可执行权限和 ARM 架构。
+构建脚本校验 [Momo 发布包](https://github.com/nikkinikki-org/OpenWrt-momo/releases) 的 SHA256，按包内索引选择服务、LuCI 和简体中文 APK，使用临时密钥签名后通过文件路径交给 ImageBuilder。脚本将校验后的 [sing-box 官方核心](https://github.com/SagerNet/sing-box/releases) 和许可证封装成同名 APK，由 Momo 直接启动。封包时比对镜像中的核心文件，用 QEMU 检查 ARM 版本、Naive 出站和 Clash API。
 
 ## 本地打包
 
@@ -45,7 +46,7 @@ ImmortalWrt 和 Linux 版本由所选 ImageBuilder 决定。安装 kmod 前请�
 - 内置 `dnsmasq-full`、TProxy 和 TUN。单网口 `eth0` 默认关闭 DHCPv4 和 DHCPv6 服务、RA、流卸载和 `odhcpd` 服务，清理未使用的 ULA 前缀，上游 DNS 为 `223.5.5.5`、`119.29.29.29`。
 - `lan6` 通过 `@lan` 获取 IPv6 地址和默认路由，不请求下游前缀，不采用上游 DNS。LAN 侧 IPv6 入站仅允许必要的 DHCPv6、ICMPv6 和已建立连接的返回流量。管理请使用 IPv4。
 - 单网口旁路由默认关闭 IPv4 ICMP Redirect 和 FullCone，启用 LAN 地址伪装、BBR、`fq_codel` 和 TCP MTU 探测（`tcp_mtu_probing=1`），已建立 TCP 连接跟踪超时设为 3600 秒，Socket 缓冲上限为 7.5 MB，RFS 全局表与单队列流表统一为 4096。
-- `files/etc/uci-defaults/zz-onecloud-momo` 关闭独立 sing-box 服务，由 Momo 管理核心。仅接管 LAN 客户端的 IPv4 DNS、TCP 和 UDP，本机直连，系统统一对时。保留配置升级时跳过初始化。
+- `files/etc/uci-defaults/zz-onecloud-momo` 由 Momo 管理核心，文件描述符软硬限制均为 65535。仅接管 LAN 客户端的 IPv4 DNS、TCP 和 UDP，默认绕过中国大陆 IPv4 地址。本机直连，系统统一对时。保留配置升级时跳过初始化。
 
 ### 调频与收包
 

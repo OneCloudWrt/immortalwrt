@@ -4,7 +4,7 @@
 
 - Maintain one ImmortalWrt image for the OneCloud WS1608 (Amlogic S805).
   It runs as a single-port bypass router with Momo and sing-box.
-  Use the pinned Momo release and the full sing-box package from ImmortalWrt.
+  Use the pinned Momo release and package the official ARMv7 musl sing-box binary.
 - Preserve the default LAN address `192.168.1.250`, gateway `192.168.1.1`,
   and initial `root` / `password` login unless the task changes them.
   Preserve an existing password. Keep private credentials, subscription URLs,
